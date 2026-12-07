@@ -236,6 +236,7 @@ async fn run_daemon(config: Config) -> Result<()> {
             background_conn,
             qbit,
             jellyfin,
+            state.tvdb.clone(),
             config.clone(),
             state.cycle_status.clone(),
             background_rx,
@@ -308,10 +309,12 @@ async fn load_title_matcher(config: &Config) -> Result<matcher::TitleMatcher> {
 /// nyaa RSS (anime TV) is a feed watch; movies and non-anime TV go through
 /// the search-driven loop instead (1337x, or nyaa's search mode for anime
 /// movies), see `scheduler::run_search_cycle`.
+#[allow(clippy::too_many_arguments)]
 async fn background_loop(
     conn: std::sync::Arc<tokio::sync::Mutex<Connection>>,
     qbit: std::sync::Arc<QbitClient>,
     jellyfin: Option<JellyfinClient>,
+    tvdb: Option<std::sync::Arc<TvdbClient>>,
     config: Config,
     cycle_status: std::sync::Arc<std::sync::Mutex<api::CycleStatus>>,
     mut background_rx: tokio::sync::mpsc::Receiver<api::BackgroundRequest>,
@@ -425,6 +428,14 @@ async fn background_loop(
     let mut upgrade_ticker = tokio::time::interval(std::time::Duration::from_secs(
         config.sources.upgrade_poll_interval_secs,
     ));
+    // Episode lists are fetched from TVDB only at add time otherwise, so a
+    // show added mid-season would never see another episode. Fires at t=0
+    // like the other cycle tickers: a restart (an update, a reboot) is
+    // exactly when the library most likely just changed on TVDB, and one
+    // request per tracked series is cheap.
+    let mut metadata_ticker = tokio::time::interval(std::time::Duration::from_secs(
+        config.sources.metadata_refresh_interval_secs,
+    ));
     // Guards against the transcode ticker itself blocking every other cycle
     // (import, search, upgrade, reconcile) for the full multi-minute
     // duration of an encode: the ticker below spawns each cycle detached
@@ -453,6 +464,7 @@ async fn background_loop(
     import_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     search_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     upgrade_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    metadata_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     reconcile_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     transcode_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -619,6 +631,15 @@ async fn background_loop(
                             "{} file(s) replaced this cycle with a better-scoring release", stats.grabbed
                         )).await;
                     }
+                }
+            }
+            _ = metadata_ticker.tick() => {
+                let Some(tvdb) = tvdb.as_deref() else {
+                    continue;
+                };
+                match scheduler::run_metadata_refresh(&conn, tvdb).await {
+                    Ok(stats) => info!(?stats, "metadata refresh complete"),
+                    Err(e) => error!(error = %e, "metadata refresh failed"),
                 }
             }
             _ = transcode_ticker.tick() => {

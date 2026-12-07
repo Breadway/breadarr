@@ -2,7 +2,7 @@ pub mod anime_map;
 pub mod tmdb;
 pub mod tvdb;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -149,6 +149,106 @@ pub fn insert_series(
 
     tx.commit()?;
     Ok(media_item_id)
+}
+
+/// Outcome of reconciling one series' stored episode list against a fresh
+/// TVDB fetch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EpisodeRefreshStats {
+    /// Episodes TVDB knows about that the library did not.
+    pub inserted: usize,
+    /// Existing episodes whose title, air date or absolute number changed.
+    pub updated: usize,
+}
+
+/// Reconciles a series' stored episode list with a fresh TVDB fetch.
+///
+/// Only inserts missing episodes and updates metadata on existing ones:
+/// `monitored` and `has_file` are user/import state and are deliberately
+/// left untouched, and episodes that disappeared from TVDB are kept rather
+/// than deleted, so a TVDB renumbering can never orphan an imported file or
+/// silently undo a user's monitoring choice. New regular-season episodes
+/// default to monitored (same as [`insert_series`]), so the search loop
+/// picks them up as missing content on its next cycle; new specials
+/// (season 0) stay unmonitored for the same reason as there.
+pub fn refresh_series_episodes(
+    conn: &Connection,
+    media_item_id: i64,
+    episodes: &[EpisodeInfo],
+) -> Result<EpisodeRefreshStats> {
+    let tx = conn.unchecked_transaction()?;
+    let mut stats = EpisodeRefreshStats::default();
+    // Season rows already carry the user's season-level decision (the
+    // monitor/unmonitor season routes update every episode too), so a new
+    // episode must inherit it: defaulting to monitored would quietly
+    // resurrect a season the user turned off.
+    let mut season_monitored: HashMap<u32, i64> = HashMap::new();
+    for ep in episodes {
+        let monitored = match season_monitored.get(&ep.season_number) {
+            Some(&monitored) => monitored,
+            None => {
+                let monitored = i64::from(ep.season_number != 0);
+                tx.execute(
+                    "INSERT OR IGNORE INTO season (media_item_id, season_number, monitored) VALUES (?1, ?2, ?3)",
+                    params![media_item_id, ep.season_number, monitored],
+                )?;
+                let stored: i64 = tx.query_row(
+                    "SELECT monitored FROM season WHERE media_item_id = ?1 AND season_number = ?2",
+                    params![media_item_id, ep.season_number],
+                    |row| row.get(0),
+                )?;
+                season_monitored.insert(ep.season_number, stored);
+                stored
+            }
+        };
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM episode
+                 WHERE media_item_id = ?1 AND season_number = ?2 AND episode_number = ?3",
+                params![media_item_id, ep.season_number, ep.episode_number],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match existing {
+            None => {
+                tx.execute(
+                    "INSERT INTO episode
+                        (media_item_id, season_number, episode_number, absolute_number, title, air_date, monitored, has_file)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)",
+                    params![
+                        media_item_id,
+                        ep.season_number,
+                        ep.episode_number,
+                        ep.absolute_number,
+                        ep.title,
+                        ep.air_date,
+                        monitored,
+                    ],
+                )?;
+                stats.inserted += 1;
+            }
+            Some(id) => {
+                // COALESCE keeps the stored value when TVDB has nothing to
+                // say (a title that was announced but not yet named), and
+                // the WHERE clause makes the row count mean "actually
+                // changed" instead of "matched".
+                let changed = tx.execute(
+                    "UPDATE episode
+                     SET absolute_number = COALESCE(?1, absolute_number),
+                         title = COALESCE(?2, title),
+                         air_date = COALESCE(?3, air_date)
+                     WHERE id = ?4
+                       AND (COALESCE(?1, absolute_number) IS NOT absolute_number
+                         OR COALESCE(?2, title) IS NOT title
+                         OR COALESCE(?3, air_date) IS NOT air_date)",
+                    params![ep.absolute_number, ep.title, ep.air_date, id],
+                )?;
+                stats.updated += changed;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(stats)
 }
 
 /// Inserts a movie into the library. No fetch step needed (unlike
@@ -335,5 +435,177 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+    }
+
+    fn named_ep(season: u32, episode: u32, title: &str, air_date: &str) -> EpisodeInfo {
+        EpisodeInfo {
+            season_number: season,
+            episode_number: episode,
+            absolute_number: Some(episode),
+            title: Some(title.into()),
+            air_date: Some(air_date.into()),
+        }
+    }
+
+    #[test]
+    fn refresh_series_episodes_inserts_new_and_updates_metadata_only() {
+        let conn = conn();
+        let id = insert_series(
+            &conn,
+            "777",
+            "Show",
+            Some(2020),
+            &[],
+            "/tv/Show",
+            1,
+            &[named_ep(1, 1, "Pilot", "2020-01-01")],
+        )
+        .unwrap();
+        // Imported file, user unmonitored it: both must survive a refresh.
+        conn.execute(
+            "UPDATE episode SET has_file = 1, monitored = 0 WHERE media_item_id = ?1",
+            [id],
+        )
+        .unwrap();
+
+        let stats = refresh_series_episodes(
+            &conn,
+            id,
+            &[
+                named_ep(1, 1, "Pilot (revised)", "2020-01-02"),
+                named_ep(1, 2, "Second", "2020-01-09"),
+                EpisodeInfo {
+                    season_number: 0,
+                    episode_number: 1,
+                    absolute_number: None,
+                    title: Some("Special".into()),
+                    air_date: None,
+                },
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            stats,
+            EpisodeRefreshStats {
+                inserted: 2,
+                updated: 1
+            }
+        );
+
+        let (title, has_file, monitored): (Option<String>, i64, i64) = conn
+            .query_row(
+                "SELECT title, has_file, monitored FROM episode
+                 WHERE media_item_id = ?1 AND season_number = 1 AND episode_number = 1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(title.as_deref(), Some("Pilot (revised)"));
+        assert_eq!(has_file, 1);
+        assert_eq!(monitored, 0);
+
+        // New seasons are created; the specials season keeps the
+        // specials-excluded default.
+        let regular: i64 = conn
+            .query_row(
+                "SELECT monitored FROM season WHERE media_item_id = ?1 AND season_number = 1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let specials: i64 = conn
+            .query_row(
+                "SELECT monitored FROM season WHERE media_item_id = ?1 AND season_number = 0",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(regular, 1);
+        assert_eq!(specials, 0);
+
+        // Running the same refresh again changes nothing.
+        let again = refresh_series_episodes(
+            &conn,
+            id,
+            &[
+                named_ep(1, 1, "Pilot (revised)", "2020-01-02"),
+                named_ep(1, 2, "Second", "2020-01-09"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(again, EpisodeRefreshStats::default());
+    }
+
+    #[test]
+    fn refresh_series_episodes_new_episode_inherits_season_monitoring() {
+        let conn = conn();
+        let id = insert_series(
+            &conn,
+            "779",
+            "Show",
+            None,
+            &[],
+            "/tv/Show",
+            1,
+            &[named_ep(1, 1, "One", "2020-01-01")],
+        )
+        .unwrap();
+        // The user turned the whole season off (this also flips its
+        // episodes, matching `set_season_monitored`).
+        conn.execute(
+            "UPDATE season SET monitored = 0 WHERE media_item_id = ?1",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE episode SET monitored = 0 WHERE media_item_id = ?1",
+            [id],
+        )
+        .unwrap();
+
+        refresh_series_episodes(
+            &conn,
+            id,
+            &[named_ep(1, 1, "One", "2020-01-01"), named_ep(1, 2, "Two", "2020-01-08")],
+        )
+        .unwrap();
+
+        let monitored: i64 = conn
+            .query_row(
+                "SELECT monitored FROM episode
+                 WHERE media_item_id = ?1 AND season_number = 1 AND episode_number = 2",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(monitored, 0);
+    }
+
+    #[test]
+    fn refresh_series_episodes_keeps_episodes_tvdb_dropped() {
+        let conn = conn();
+        let id = insert_series(
+            &conn,
+            "778",
+            "Show",
+            None,
+            &[],
+            "/tv/Show",
+            1,
+            &[named_ep(1, 1, "One", "2020-01-01"), named_ep(1, 2, "Two", "2020-01-08")],
+        )
+        .unwrap();
+
+        // TVDB renumbered and now lists only a single episode.
+        refresh_series_episodes(&conn, id, &[named_ep(1, 1, "One", "2020-01-01")]).unwrap();
+
+        let count: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM episode WHERE media_item_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2);
     }
 }

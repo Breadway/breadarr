@@ -2,7 +2,7 @@ use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::matcher::{self, MatchOutcome, TitleMatcher};
-use crate::metadata::anime_map;
+use crate::metadata::{self, anime_map};
 use crate::parser::{self, ParsedRelease};
 use crate::qbit::QbitClient;
 use crate::scoring::{self, GateContext, GateResult, ProfileKind, QualityProfile};
@@ -860,6 +860,17 @@ async fn grab_and_capture_hash(
         "gave up waiting for the added torrent to register with qbittorrent"
     );
     Ok(None)
+}
+
+/// Outcome of one full TVDB episode-list refresh pass over the library.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct MetadataRefreshStats {
+    /// Series refreshed successfully.
+    pub series: usize,
+    /// Series skipped because the TVDB fetch or the database update failed.
+    pub failed: usize,
+    pub episodes_inserted: usize,
+    pub episodes_updated: usize,
 }
 
 #[derive(Debug, Default)]
@@ -2614,6 +2625,59 @@ pub fn prune_stale_review_queue(conn: &Connection) -> Result<StaleReviewPrune> {
         outcome.pruned += updated;
     }
     Ok(outcome)
+}
+
+/// Re-fetches every tracked series' episode list from TVDB and reconciles
+/// it into the database, so episodes that aired after a show was added
+/// become search targets instead of staying invisible forever.
+///
+/// Unlike the search cycles this takes the connection mutex rather than a
+/// `&Connection`: the TVDB fetch is network I/O and must not hold the
+/// database lock while it runs, so each series is fetched first and the
+/// lock is only taken for the short upsert (the same split the add-series
+/// API handler uses). One series' failure (a TVDB hiccup, a stale id) is
+/// counted and skipped rather than aborting the whole pass.
+pub async fn run_metadata_refresh(
+    conn: &tokio::sync::Mutex<Connection>,
+    tvdb: &crate::metadata::tvdb::TvdbClient,
+) -> Result<MetadataRefreshStats> {
+    let series: Vec<(i64, i64)> = {
+        let conn = conn.lock().await;
+        let mut stmt = conn.prepare(
+            "SELECT id, tvdb_id FROM media_item
+             WHERE kind = 'series' AND tvdb_id IS NOT NULL ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+
+    let mut stats = MetadataRefreshStats::default();
+    for (media_item_id, tvdb_id) in series {
+        let episodes = match tvdb.episodes(&tvdb_id.to_string()).await {
+            Ok(episodes) => episodes,
+            Err(e) => {
+                tracing::warn!(media_item_id, error = %e, "metadata refresh: TVDB fetch failed");
+                stats.failed += 1;
+                continue;
+            }
+        };
+        let refreshed = {
+            let conn = conn.lock().await;
+            metadata::refresh_series_episodes(&conn, media_item_id, &episodes)
+        };
+        match refreshed {
+            Ok(refreshed) => {
+                stats.series += 1;
+                stats.episodes_inserted += refreshed.inserted;
+                stats.episodes_updated += refreshed.updated;
+            }
+            Err(e) => {
+                tracing::warn!(media_item_id, error = %e, "metadata refresh: database update failed");
+                stats.failed += 1;
+            }
+        }
+    }
+    Ok(stats)
 }
 
 #[cfg(test)]
