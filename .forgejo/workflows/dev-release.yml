@@ -43,13 +43,15 @@ jobs:
           bash "${ECOSYSTEM_CI_DIR}/scripts/dev-deps.sh" --root .
 
       - name: build
-        # ci/build.sh wraps the cargo command in `sh -c ... sh cargo build
-        # --release` (to compute the glibc sysroot path inside the build
-        # container), so the shared script's release-build detection sees
-        # `sh` as the subcommand and skips the artifact copyback. Force it:
-        # without this, prepare-artifacts finds nothing in src/target.
+        # The pinned CI script copies only "artifacts" (top-level files of
+        # profile dirs that have a deps/ dir) back into src/target. The
+        # runner's release profile has no deps/ dir, so nothing lands there
+        # and prepare-artifacts fails with
+        # cp: cannot stat 'src/target/release/breadarrd'. Copy the whole
+        # target instead (the pre-ECO-110 behavior); it is a few GB on a
+        # local NVMe and this runs once per push to main.
         env:
-          BREAD_CI_FORCE_COPYBACK: "1"
+          BREAD_CI_COPY_TARGET: "all"
         run: cd src && bash ci/build.sh cargo build --release
 
       - name: compute dev version
