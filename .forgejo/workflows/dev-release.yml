@@ -43,6 +43,13 @@ jobs:
           bash "${ECOSYSTEM_CI_DIR}/scripts/dev-deps.sh" --root .
 
       - name: build
+        # ci/build.sh wraps the cargo command in `sh -c ... sh cargo build
+        # --release` (to compute the glibc sysroot path inside the build
+        # container), so the shared script's release-build detection sees
+        # `sh` as the subcommand and skips the artifact copyback. Force it:
+        # without this, prepare-artifacts finds nothing in src/target.
+        env:
+          BREAD_CI_FORCE_COPYBACK: "1"
         run: cd src && bash ci/build.sh cargo build --release
 
       - name: compute dev version
