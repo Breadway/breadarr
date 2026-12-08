@@ -243,6 +243,7 @@ pub struct WeightsDto {
     pub group_allowlist: f32,
     pub repack: f32,
     pub hdr: f32,
+    pub dub: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

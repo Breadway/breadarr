@@ -35,6 +35,9 @@ pub struct ParsedRelease {
     pub container: Option<String>,
     pub is_repack: bool,
     pub has_hdr: bool,
+    /// Release title carries a dub / multi-audio marker (see
+    /// `tokens::extract_dub`): a positive signal only, never a rejection.
+    pub has_dub: bool,
 }
 
 pub fn parse(raw_title: &str) -> ParsedRelease {
@@ -55,6 +58,7 @@ pub fn parse(raw_title: &str) -> ParsedRelease {
     let bit_depth = tokens::extract_bit_depth(&work);
     let is_repack = tokens::REPACK_RE.is_match(&work);
     let has_hdr = tokens::extract_hdr(&work);
+    let has_dub = tokens::extract_dub(&work);
     let year = tokens::extract_year(&work);
     let (season, episode, absolute_episode, title_span_end) = tokens::extract_episode_info(&work);
 
@@ -75,6 +79,7 @@ pub fn parse(raw_title: &str) -> ParsedRelease {
         container,
         is_repack,
         has_hdr,
+        has_dub,
     }
 }
 
@@ -249,7 +254,9 @@ mod tests {
     // actual fix being tested here.
     #[test]
     fn does_not_mistake_a_yyyy_mm_dd_date_for_an_episode_range() {
-        assert!(!tokens::looks_like_episode_range("Some Daily Show 2024-01-15 1080p WEB-DL"));
+        assert!(!tokens::looks_like_episode_range(
+            "Some Daily Show 2024-01-15 1080p WEB-DL"
+        ));
 
         let p = parse("Some Daily Show 2024-01-15 1080p WEB-DL");
         assert_eq!(p.season, None);
@@ -371,6 +378,26 @@ mod tests {
         assert!(parse("Movie.2024.2160p.DoVi.mkv").has_hdr);
         assert!(parse("Movie.2024.Dolby.Vision.2160p").has_hdr);
         assert!(!parse("Movie.2024.1080p.WEB-DL.H264").has_hdr);
+    }
+
+    #[test]
+    fn parses_dub_and_multi_audio_markers() {
+        assert!(parse("Show S01E01 1080p WEB-DL (Dual-Audio, Multi-Subs)").has_dub);
+        assert!(parse("Show S01E01 1080p WEB-DL Dual.Audio").has_dub);
+        assert!(parse("Show S01E01 1080p WEB-DL Multi-Audio").has_dub);
+        assert!(parse("Show S01E01 1080p WEB-DL [English Dub]").has_dub);
+        assert!(parse("Show S01E01 1080p WEB-DL Eng Dub").has_dub);
+        assert!(parse("Show S01E01 1080p WEB-DL Dubbed").has_dub);
+    }
+
+    #[test]
+    fn sub_only_and_plain_titles_are_not_dubs() {
+        assert!(!parse("Show S01E01 1080p WEB-DL (Multi-Subs)").has_dub);
+        assert!(!parse("Show S01E01 1080p WEB-DL H264").has_dub);
+        // Word boundaries: a title or group containing the letters must
+        // not count as a dub marker.
+        assert!(!parse("Dubai Show S01E01 1080p WEB-DL").has_dub);
+        assert!(!parse("Show S01E01 1080p Dubstep Documentary").has_dub);
     }
 
     #[test]

@@ -178,6 +178,14 @@ pub struct SourcesConfig {
     /// regardless of this threshold, same as the normal grab path.
     #[serde(default = "default_upgrade_min_score_gain")]
     pub upgrade_min_score_gain: f32,
+    /// How often the daemon re-fetches every tracked series' episode list
+    /// from TVDB. Without this pass the episode list is frozen at whatever
+    /// it was when the show was added: later episodes are never searched,
+    /// never appear in the calendar, and are never counted as missing.
+    /// One request per tracked series per pass, so the six-hour default is
+    /// cheap; a series whose fetch fails is skipped and retried next pass.
+    #[serde(default = "default_metadata_refresh_interval_secs")]
+    pub metadata_refresh_interval_secs: u64,
 }
 
 impl Default for SourcesConfig {
@@ -198,6 +206,7 @@ impl Default for SourcesConfig {
             upgrade_poll_interval_secs: default_upgrade_poll_interval_secs(),
             upgrade_budget_per_cycle: default_upgrade_budget_per_cycle(),
             upgrade_min_score_gain: default_upgrade_min_score_gain(),
+            metadata_refresh_interval_secs: default_metadata_refresh_interval_secs(),
         }
     }
 }
@@ -219,6 +228,13 @@ fn default_upgrade_enabled() -> bool {
 }
 
 fn default_upgrade_poll_interval_secs() -> u64 {
+    6 * 60 * 60
+}
+
+/// Same six-hour cadence as the upgrade loop: one TVDB request per tracked
+/// series per pass, and a newly aired episode is still discovered the same
+/// day it airs.
+fn default_metadata_refresh_interval_secs() -> u64 {
     6 * 60 * 60
 }
 

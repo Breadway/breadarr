@@ -97,6 +97,11 @@ upgrade_enabled = true
 upgrade_poll_interval_secs = 21600
 upgrade_budget_per_cycle = 3
 upgrade_min_score_gain = 5.0
+# How often every tracked series' episode list is re-fetched from TVDB.
+# Without this pass a show's episode list is frozen at whatever it was
+# when the show was added, so episodes that aired later are never
+# searched or counted as missing. One request per series per pass.
+metadata_refresh_interval_secs = 21600
 # 1337x's main domain bans IPs at the Cloudflare WAF level after bursts of
 # automated traffic; these community mirrors are round-robined (not just
 # tried in a fixed fallback order), with a failing mirror demoted into a

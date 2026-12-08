@@ -32,6 +32,19 @@ pub(super) static REPACK_RE: LazyLock<Regex> =
 static HDR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(?:HDR10\+?|HDR|Dolby[.\s]?Vision|DoVi|DV)\b").unwrap());
 
+// Positive audio-language markers: a release that ships a dub (or several
+// audio tracks, which for anime virtually always include English) rather
+// than Japanese audio with subtitles only. Only ever used to *reward* a
+// release, never to reject one: an untagged release is assumed English (the
+// old gate's default), and the anime path deliberately keeps accepting
+// Japanese-only audio as a fallback when nothing dubbed exists.
+static DUB_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(?:dual[\s._-]?audio|multi[\s._-]?audio|(?:eng(?:lish)?[\s._-]?)?dub(?:bed)?)\b",
+    )
+    .unwrap()
+});
+
 static YEAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[(\[](19|20)\d{2}[)\]]").unwrap());
 // Scene-style releases ("Dune.1984.1080p.BluRay.x264-GROUP") carry the year
 // bare, with no surrounding brackets: `YEAR_RE` above never matches these
@@ -106,7 +119,9 @@ static DATE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(?:19|20)\d{2}-\d{1,2}-\d{1,2}\b").unwrap());
 
 fn overlaps_a_date(s: &str, start: usize, end: usize) -> bool {
-    DATE_RE.find_iter(s).any(|d| d.start() <= start && end <= d.end())
+    DATE_RE
+        .find_iter(s)
+        .any(|d| d.start() <= start && end <= d.end())
 }
 
 pub(super) fn looks_like_episode_range(s: &str) -> bool {
@@ -129,9 +144,9 @@ pub(super) fn looks_like_episode_range(s: &str) -> bool {
         // so this only fires when the two genuinely overlap), not a range
         // start: "2 - 25" isn't a real episode range, it's "season 2,
         // episode 25", resolved separately in `extract_episode_info`.
-        let is_season_marker_number = SEASON_PACK_RE.captures(s).is_some_and(|sc| {
-            sc.get(1).unwrap().range() == first.range()
-        });
+        let is_season_marker_number = SEASON_PACK_RE
+            .captures(s)
+            .is_some_and(|sc| sc.get(1).unwrap().range() == first.range());
         !is_season_marker_number
     })
 }
@@ -186,6 +201,10 @@ pub(super) fn extract_bit_depth(s: &str) -> Option<u8> {
 
 pub(super) fn extract_hdr(s: &str) -> bool {
     HDR_RE.is_match(s)
+}
+
+pub(super) fn extract_dub(s: &str) -> bool {
+    DUB_RE.is_match(s)
 }
 
 pub(super) fn extract_year(s: &str) -> Option<u32> {
