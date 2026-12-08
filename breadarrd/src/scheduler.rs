@@ -585,6 +585,14 @@ fn is_seen(conn: &Connection, source_id: i64, guid: &str) -> Result<bool> {
     Ok(count > 0)
 }
 
+/// Whether a release already evaluated in an earlier pass should be skipped
+/// now. The seen log dedupes feed and missing-content polls, but an upgrade
+/// pass deliberately reconsiders already-owned content whose context has
+/// changed since (see the call site in `execute_search_targets`).
+fn skip_seen_release(upgrade_pass: bool, seen: bool) -> bool {
+    seen && !upgrade_pass
+}
+
 fn mark_seen(conn: &Connection, source_id: i64, guid: &str) -> Result<()> {
     conn.execute(
         "INSERT OR IGNORE INTO seen_guid (source_id, guid, seen_at) VALUES (?1, ?2, datetime('now'))",
@@ -1927,7 +1935,21 @@ pub async fn execute_search_targets(
         // the same unrelated show keeps outranking it on seeders.
         let mut target_satisfied = false;
         for item in &sorted {
-            if is_seen(conn, source_id, &item.guid)? {
+            // Upgrade passes deliberately reconsider already-owned content,
+            // and their context changes over time (a dub appears, a better
+            // encode appears, a file is deleted), so the seen log must not
+            // act as a permanent verdict there: a release first evaluated
+            // while its episode was owned would otherwise never be looked
+            // at again (ARR-33: the Beerus English dub releases were marked
+            // seen on 2026-11-12 and could never become dub upgrades).
+            // Re-evaluating costs nothing (the item is already in the
+            // fetched response) and should_grab/is_dub_upgrade still
+            // prevent repeated grabs. Feed and missing-content passes keep
+            // the dedupe.
+            if skip_seen_release(
+                target.upgrade_min_gain.is_some(),
+                is_seen(conn, source_id, &item.guid)?,
+            ) {
                 continue;
             }
             // 1337x's search does loose keyword matching, not phrase
@@ -2820,6 +2842,17 @@ mod tests {
         let candidate = parser::parse("Show S01E01 1080p WEB-DL H264");
         assert!(!is_dub_upgrade(&candidate, &owned));
         assert!(!is_dub_upgrade(&candidate, &[]));
+    }
+
+    #[test]
+    fn upgrade_passes_reconsider_previously_seen_releases() {
+        // Feed and missing-content passes keep the dedupe; upgrade passes
+        // must not, or a release seen once while the episode was owned can
+        // never become an upgrade (ARR-33).
+        assert!(skip_seen_release(false, true));
+        assert!(!skip_seen_release(false, false));
+        assert!(!skip_seen_release(true, true));
+        assert!(!skip_seen_release(true, false));
     }
 
     #[test]
