@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>breadarr admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Varela+Round&display=swap" rel="stylesheet" />
+  <style>
+    /* Bread Design System: fixed BOS dark base (#0c0c0c/#1a1a1a/#e8e8e8)
+       with wallpaper-derived accents and computed ink tokens. */
+    :root {
+      color-scheme: dark;
+      --bg: #0c0c0c; --fg: #e8e8e8; --surface: #1a1a1a; --overlay: #d8d8d8;
+      --red: #b98749; --green: #cd9450; --yellow: #e3a85c;
+      --blue: #eab672; --pink: #f6c477; --teal: #eabe82;
+      --accent: var(--blue);
+      --on-bg: #f5f5f5; --on-surface: #f5f5f5; --on-accent: #11111b;
+      --status-ok: #63b780; --status-warn: #e3bd55;
+      --status-err: #e01b24; --status-err-hover: #c01c28;
+      --tag-tv: #6f9fe2; --tag-movie: #c48fe8;
+      --surface-elevated: #222222; --surface-sunk: #121212;
+      --border: rgba(216, 216, 216, 0.11);
+      --border-strong: rgba(216, 216, 216, 0.20);
+      --muted: rgba(232, 232, 232, 0.62);
+      --faint: rgba(232, 232, 232, 0.38);
+      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+      --font-family: 'Varela Round', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --font-size-base: 14px; --font-size-secondary: 12px;
+      --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 20px;
+      --radius-primary: 8px; --radius-secondary: 6px;
+      --radius-tertiary: 4px; --radius-pill: 999px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background-color: var(--bg); color: var(--on-bg);
+      font-family: var(--font-family); font-size: var(--font-size-base);
+      line-height: 1.45; -webkit-font-smoothing: antialiased;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(245,245,245,0.22); border-radius: var(--radius-pill); }
+    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+    .mono { font-family: var(--font-mono); }
+    .dim { color: var(--muted); font-size: var(--font-size-secondary); }
+
+    .app-shell {
+      display: grid; grid-template-columns: 236px 1fr;
+      grid-template-rows: 58px 1fr 38px;
+      grid-template-areas: "sidebar topbar" "sidebar main" "sidebar statusbar";
+      height: 100vh; overflow: hidden;
+    }
+    .sidebar {
+      grid-area: sidebar; background-color: var(--surface); color: var(--on-surface);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column;
+      padding: var(--space-lg) var(--space-md); gap: var(--space-lg); overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-xs) var(--space-sm); }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: var(--radius-primary);
+      background: var(--accent); color: var(--on-accent);
+      display: grid; place-items: center; font-weight: 700; font-size: 16px; flex-shrink: 0;
+    }
+    .brand-title { font-size: 17px; font-weight: 700; }
+    .brand-sub { font-size: var(--font-size-secondary); color: var(--muted); margin-top: -2px; }
+    .nav-section-header {
+      padding: var(--space-sm) var(--space-md) var(--space-xs);
+      font-size: var(--font-size-secondary); font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint);
+    }
+    .nav-list { display: flex; flex-direction: column; gap: var(--space-xs); }
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
+      width: 100%; padding: var(--space-sm) var(--space-md); border: none;
+      border-radius: var(--radius-secondary); background: transparent;
+      color: var(--on-surface); cursor: pointer; text-align: left;
+    }
+    .nav-item:hover { background-color: rgba(245,245,245,0.08); }
+    .nav-item.active { background-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+    .nav-item-left { display: flex; align-items: center; gap: var(--space-sm); }
+    .nav-icon { width: 16px; height: 16px; opacity: 0.85; flex-shrink: 0; }
+    .nav-badge {
+      padding: 1px 8px; border-radius: var(--radius-pill);
+      font-size: 11px; font-weight: 700;
+      background: rgba(245,245,245,0.12); color: var(--on-surface);
+    }
+    .nav-badge.warn { background: color-mix(in srgb, var(--status-warn) 22%, transparent); color: var(--status-warn); }
+    .nav-item.active .nav-badge { background: color-mix(in srgb, var(--on-accent) 18%, transparent); color: var(--on-accent); }
+    .sidebar-footer {
+      margin-top: auto; display: flex; flex-direction: column; gap: var(--space-sm);
+      padding-top: var(--space-md); border-top: 1px solid var(--border);
+    }
+    .theme-preview-box {
+      background: var(--surface-sunk); border: 1px solid var(--border);
+      border-radius: var(--radius-primary); padding: var(--space-sm) var(--space-md);
+      display: flex; flex-direction: column; gap: var(--space-xs);
+    }
+    .theme-swatches { display: flex; gap: 6px; margin-top: 4px; }
+    .theme-swatch {
+      width: 22px; height: 22px; border-radius: var(--radius-pill);
+      border: 2px solid transparent; cursor: pointer; transition: transform 0.12s ease;
+    }
+    .theme-swatch:hover { transform: scale(1.1); }
+    .theme-swatch.active { border-color: var(--fg); }
+
+    .topbar {
+      grid-area: topbar; background-color: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 var(--space-xl); gap: var(--space-md);
+    }
+    .topbar-left { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
+    .page-title { font-size: 19px; font-weight: 700; margin: 0; }
+    .topbar-right { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background-color: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border); border-radius: var(--radius-primary);
+      padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
+      cursor: pointer; white-space: nowrap; text-decoration: none;
+    }
+    .btn:hover { background-color: rgba(245,245,245,0.12); }
+    .btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
+    .btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+    .btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
+    .btn.destructive-action { background-color: var(--status-err); color: #fff; border-color: transparent; font-weight: 700; }
+    .btn.destructive-action:hover { background-color: var(--status-err-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .input {
+      background-color: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
+      padding: var(--space-sm) var(--space-md); font-size: var(--font-size-base);
+      outline: none;
+    }
+    .input:focus { border-color: var(--accent); }
+    .input::placeholder { color: var(--faint); }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: var(--radius-pill); padding: var(--space-xs) var(--space-md);
+      font-size: var(--font-size-secondary); background-color: var(--surface);
+      color: var(--on-surface); border: 1px solid var(--border); cursor: pointer;
+    }
+    .chip:hover { background-color: rgba(245,245,245,0.1); }
+    .chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+
+    .pill-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--radius-pill); padding: 2px 10px;
+      font-size: var(--font-size-secondary); font-weight: 700; white-space: nowrap;
+    }
+    .pill-ok { background: color-mix(in srgb, var(--status-ok) 16%, transparent); color: var(--status-ok); }
+    .pill-warn { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
+    .pill-err { background: color-mix(in srgb, var(--status-err) 20%, transparent); color: #ff6b72; }
+    .pill-muted { background: rgba(232,232,232,0.08); color: var(--muted); }
+    .pill-tv { background: color-mix(in srgb, var(--tag-tv) 18%, transparent); color: var(--tag-tv); }
+    .pill-movie { background: color-mix(in srgb, var(--tag-movie) 18%, transparent); color: var(--tag-movie); }
+    .pill-accent { background: var(--accent-soft); color: var(--accent); }
+
+    .main { grid-area: main; overflow-y: auto; padding: var(--space-xl); }
+    .view-stack { display: flex; flex-direction: column; gap: var(--space-lg); max-width: 1320px; margin: 0 auto; }
+
+    .card {
+      background-color: var(--surface); color: var(--on-surface);
+      border-radius: var(--radius-primary); padding: var(--space-lg);
+      border: 1px solid var(--border);
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: var(--space-md); margin-bottom: var(--space-md); flex-wrap: wrap;
+    }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0; }
+
+    .boxed-list {
+      background-color: var(--surface); border-radius: var(--radius-primary);
+      border: 1px solid var(--border); overflow: hidden;
+    }
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: var(--space-md); padding: var(--space-md) var(--space-lg);
+      border-bottom: 1px solid var(--border);
+    }
+    .list-row:last-child { border-bottom: none; }
+    .list-row.clickable { cursor: pointer; }
+    .list-row.clickable:hover { background-color: rgba(245,245,245,0.05); }
+
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
+    .toolbar-group { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-md); }
+    .stat-card {
+      background-color: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-primary); padding: var(--space-md) var(--space-lg);
+      display: flex; flex-direction: column; gap: var(--space-xs);
+    }
+    .stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
+    .stat-value { font-size: 22px; font-weight: 700; }
+
+    kbd {
+      font-family: var(--font-mono); font-size: 11px; padding: 2px 6px;
+      border-radius: var(--radius-tertiary); background: var(--surface-sunk);
+      border: 1px solid var(--border-strong); color: var(--muted);
+    }
+    .stacked-bar { display: flex; height: 12px; border-radius: var(--radius-pill); overflow: hidden; background: var(--surface-sunk); gap: 2px; }
+    .bar-seg { height: 100%; }
+    .score-meter { height: 6px; background: var(--surface-sunk); border-radius: var(--radius-pill); overflow: hidden; }
+    .score-meter-fill { height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
+    .season-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-primary); overflow: hidden; }
+    .season-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--space-md) var(--space-lg);
+      background: var(--surface-elevated); border-bottom: 1px solid var(--border);
+    }
+
+    .switch {
+      position: relative; display: inline-flex; align-items: center;
+      width: 38px; height: 22px; border-radius: var(--radius-pill);
+      background-color: rgba(216,216,216,0.28); border: none; padding: 2px;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .switch.checked { background-color: var(--accent); }
+    .switch-knob { width: 18px; height: 18px; border-radius: var(--radius-pill); background-color: var(--on-surface); transition: transform 0.15s ease; }
+    .switch.checked .switch-knob { transform: translateX(16px); background-color: var(--on-accent); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+      display: none; align-items: center; justify-content: center;
+      padding: var(--space-xl); z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-primary);
+      width: min(860px, 100%); max-height: 85vh; display: flex; flex-direction: column;
+      overflow: hidden; box-shadow: 0 20px 56px rgba(0,0,0,0.65);
+    }
+    .modal.sm { width: min(540px, 100%); }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
+    }
+    .modal-body { padding: var(--space-lg); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); }
+
+    .statusbar {
+      grid-area: statusbar; background: var(--surface);
+      border-top: 1px solid var(--border); padding: 0 var(--space-xl);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: var(--font-size-secondary); color: var(--muted);
+    }
+    .status-feedback { color: var(--accent); font-weight: 700; }
+
+    @media (max-width: 900px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 56px 1fr 36px;
+        grid-template-areas: "sidebar" "topbar" "main" "statusbar";
+      }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); padding: var(--space-sm) var(--space-md); }
+      .nav-list { flex-direction: row; flex-wrap: wrap; }
+      .nav-item { width: auto; }
+      .nav-section-header, .sidebar-footer { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">B</div>
+        <div>
+          <div class="brand-title">breadarr</div>
+          <div class="brand-sub mono" id="brand-addr"></div>
+        </div>
+      </div>
+      <div>
+        <div class="nav-section-header">Collection</div>
+        <div class="nav-list">
+          <button class="nav-item active" data-tab="library" onclick="switchTab('library')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
+              <span>Library</span>
+            </span>
+            <span class="nav-badge" id="badge-missing">0</span>
+          </button>
+          <button class="nav-item" data-tab="add" onclick="switchTab('add')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35M11 8v6M8 11h6"/></svg>
+              <span>Add Media</span>
+            </span>
+          </button>
+          <button class="nav-item" data-tab="requests" onclick="switchTab('requests')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>User Requests</span>
+            </span>
+            <span class="nav-badge warn" id="badge-requests">0</span>
+          </button>
+          <button class="nav-item" data-tab="calendar" onclick="switchTab('calendar')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span>Calendar</span>
+            </span>
+          </button>
+        </div>
+        <div class="nav-section-header" style="margin-top: var(--space-md);">Pipeline</div>
+        <div class="nav-list">
+          <button class="nav-item" data-tab="review" onclick="switchTab('review')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Review Queue</span>
+            </span>
+            <span class="nav-badge warn" id="badge-review">0</span>
+          </button>
+          <button class="nav-item" data-tab="stuck" onclick="switchTab('stuck')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>Stuck</span>
+            </span>
+            <span class="nav-badge warn" id="badge-stuck">0</span>
+          </button>
+          <button class="nav-item" data-tab="history" onclick="switchTab('history')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
+              <span>Grab History</span>
+            </span>
+          </button>
+        </div>
+        <div class="nav-section-header" style="margin-top: var(--space-md);">System</div>
+        <div class="nav-list">
+          <button class="nav-item" data-tab="health" onclick="switchTab('health')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <span>Health &amp; Probes</span>
+            </span>
+          </button>
+          <button class="nav-item" data-tab="profiles" onclick="switchTab('profiles')">
+            <span class="nav-item-left">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <span>Quality Profiles</span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <div class="sidebar-footer">
+        <div class="theme-preview-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="dim" style="font-weight:700;">bread-theme</span>
+            <span class="dim mono" id="theme-name-label">bread</span>
+          </div>
+          <div class="theme-swatches" title="Preview wallpaper-derived accents on the fixed BOS dark base">
+            <button class="theme-swatch active" data-palette="bread" style="background:#eab672;" title="bread"></button>
+            <button class="theme-swatch" data-palette="tokyo" style="background:#7aa2f7;" title="tokyo"></button>
+            <button class="theme-swatch" data-palette="teal" style="background:#2fa3a8;" title="bos-teal"></button>
+            <button class="theme-swatch" data-palette="sage" style="background:#8ec07c;" title="sage"></button>
+          </div>
+        </div>
+        <button class="btn secondary" onclick="openAuthModal()" style="width:100%; justify-content:space-between;">
+          <span>API Auth (Bearer)</span>
+          <span class="pill-badge pill-ok" id="auth-badge" style="padding:1px 6px;">?</span>
+        </button>
+      </div>
+    </aside>
+
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="page-title" id="topbar-title">Library</h1>
+        <span class="pill-badge pill-muted" id="daemon-pill" title="GET /health">daemon: ?</span>
+        <span class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" style="cursor:pointer;" onclick="switchTab('health')">cycles: ?</span>
+      </div>
+      <div class="topbar-right">
+        <button class="btn secondary" onclick="refresh()" title="Refresh (R)">Refresh</button>
+        <button class="btn secondary" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
+        <a class="btn secondary" href="/request" style="text-decoration:none;">User Portal</a>
+        <button class="btn suggested-action" onclick="switchTab('add')">+ Add Media</button>
+      </div>
+    </header>
+
+    <main class="main" id="main-content"></main>
+
+    <footer class="statusbar">
+      <div>
+        <span class="status-feedback" id="status-msg"></span>
+        <span id="status-hints">1-9: switch view &middot; /: filter &middot; Esc: back &middot; ?: help</span>
+      </div>
+      <div class="mono" style="font-size:11px;" id="footer-info">breadarrd</div>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop" id="candidates-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <div style="font-weight:700; font-size:16px;" id="candidates-title">Manual Release Picker</div>
+          <div class="dim" id="candidates-subtitle">Scored and gate-evaluated exactly like the automatic pipeline</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:var(--space-sm);">
+          <label class="chip" style="user-select:none;">
+            <input type="checkbox" id="toggle-rejected" checked onchange="renderCandidates()" style="accent-color:var(--accent);" />
+            <span>Show gate-rejected</span>
+          </label>
+          <button class="btn secondary" onclick="closeCandidates()">Esc</button>
+        </div>
+      </div>
+      <div class="modal-body" id="candidates-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="help-modal">
+    <div class="modal sm">
+      <div class="modal-header">
+        <div style="font-weight:700; font-size:16px;">Keyboard Shortcuts</div>
+        <button class="btn secondary" onclick="closeHelpModal()">Esc</button>
+      </div>
+      <div class="modal-body">
+        <div class="boxed-list">
+          <div class="list-row"><span>Switch views</span><span><kbd>1</kbd> - <kbd>9</kbd></span></div>
+          <div class="list-row"><span>Filter library title</span><span><kbd>/</kbd></span></div>
+          <div class="list-row"><span>Back / close modal</span><span><kbd>Esc</kbd></span></div>
+          <div class="list-row"><span>Refresh active view</span><span><kbd>R</kbd></span></div>
+          <div class="list-row"><span>This help</span><span><kbd>?</kbd></span></div>
+        </div>
+        <div class="dim">
+          Admin console on the same API as the TUI and MCP server. The User Portal at
+          <span class="mono">/request</span> signs in through Jellyfin and shows users their own
+          request status, live download speed, and grabbed quality.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="auth-modal">
+    <div class="modal sm">
+      <div class="modal-header">
+        <div style="font-weight:700; font-size:16px;">Daemon API Token</div>
+        <button class="btn secondary" onclick="closeAuthModal()">Esc</button>
+      </div>
+      <div class="modal-body">
+        <div class="dim">
+          This console talks to <span class="mono" id="auth-origin"></span>. When
+          <span class="mono">daemon.api_token</span> is set, every API call needs
+          <span class="mono">Authorization: Bearer &lt;token&gt;</span>. The token is kept in this
+          browser's local storage only.
+        </div>
+        <div style="display:flex; flex-direction:column; gap:var(--space-xs);">
+          <label class="dim">API Token</label>
+          <input id="auth-token-input" class="input mono" type="password" placeholder="breadarr API token" />
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:var(--space-sm);">
+          <button class="btn" onclick="clearToken()">Clear</button>
+          <button class="btn suggested-action" onclick="saveToken()">Save &amp; Test</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    const PALETTES = {
+      bread: { label: 'bread', accent: '#eab672' },
+      tokyo: { label: 'tokyo', accent: '#7aa2f7' },
+      teal: { label: 'bos-teal', accent: '#2fa3a8' },
+      sage: { label: 'sage', accent: '#8ec07c' }
+    };
+    let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
+
+    function hexLuminance(hex) {
+      const h = hex.replace('#', '');
+      const lin = (i) => {
+        const c = parseInt(h.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
+    }
+
+    function applyPalette(key) {
+      const p = PALETTES[key] || PALETTES.bread;
+      currentPalette = key in PALETTES ? key : 'bread';
+      localStorage.setItem('breadarr_palette', currentPalette);
+      const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
+      document.documentElement.style.setProperty('--accent', p.accent);
+      document.documentElement.style.setProperty('--on-accent', onAcc);
+      document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.palette === currentPalette));
+      document.getElementById('theme-name-label').textContent = p.label;
+    }
+    applyPalette(currentPalette);
+    document.querySelectorAll('.theme-swatch').forEach(b => b.addEventListener('click', () => applyPalette(b.dataset.palette)));
+
+    function escHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function fmtBytes(n) {
+      if (n == null || !isFinite(n)) return '?';
+      if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
+      if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+      if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
+      return n + ' B';
+    }
+    function fmtSpeed(bps) {
+      if (!bps) return '0 B/s';
+      if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+      if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+      return bps + ' B/s';
+    }
+    function fmtEta(secs) {
+      if (secs == null) return '?';
+      if (secs >= 3600) return Math.floor(secs / 3600) + 'h ' + Math.floor((secs % 3600) / 60) + 'm';
+      if (secs >= 60) return Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
+      return secs + 's';
+    }
+    function fmtDate(s) { return s ? String(s).replace('T', ' ').replace('Z', ' UTC') : ''; }
+
+    let statusTimer = null;
+    function setStatus(msg) {
+      const el = document.getElementById('status-msg');
+      el.textContent = msg ? msg + '  \u00b7  ' : '';
+      clearTimeout(statusTimer);
+      if (msg) statusTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+    }
+
+    const TOKEN_KEY = 'breadarr_api_token';
+    const state = {
+      tab: 'library',
+      token: localStorage.getItem(TOKEN_KEY) || '',
+      daemonUp: false,
+      healthDetail: null,
+      library: [],
+      libraryFilter: 'all',
+      librarySort: 'title',
+      libraryQuery: '',
+      detailId: null,
+      detail: null,
+      roots: null,
+      addQuery: '',
+      addResults: [],
+      requests: [],
+      requestsFilter: 'all',
+      disapproveTargetId: null,
+      calendar: [],
+      review: [],
+      stuck: null,
+      releases: [],
+      libraryHealth: null,
+      profiles: [],
+      profileDetail: null,
+      candidates: [],
+      candidatesTarget: null,
+      candidatesEpisodeId: null,
+      confirmDeleteShow: false,
+      confirmDeleteFile: null,
+      busy: false
+    };
+
+    document.getElementById('brand-addr').textContent = location.host;
+    document.getElementById('auth-origin').textContent = location.origin;
+    document.getElementById('footer-info').textContent = 'breadarrd \u00b7 ' + location.host;
+
+    function authHeaders() {
+      return state.token ? { 'Authorization': 'Bearer ' + state.token } : {};
+    }
+
+    async function api(path, options = {}) {
+      const opts = Object.assign({ headers: {} }, options);
+      opts.headers = Object.assign(authHeaders(), opts.headers);
+      if (opts.body && typeof opts.body !== 'string') {
+        opts.body = JSON.stringify(opts.body);
+        opts.headers['Content-Type'] = 'application/json';
+      }
+      const res = await fetch(path, opts);
+      if (res.status === 401) {
+        openAuthModal();
+        throw new Error('unauthorized: enter the daemon API token');
+      }
+      if (!res.ok) {
+        const text = (await res.text()).trim();
+        throw new Error(text || ('HTTP ' + res.status));
+      }
+      if (res.status === 204) return null;
+      const ct = res.headers.get('content-type') || '';
+      return ct.includes('application/json') ? res.json() : res.text();
+    }
+
+    function saveToken() {
+      const input = document.getElementById('auth-token-input');
+      state.token = input.value.trim();
+      localStorage.setItem(TOKEN_KEY, state.token);
+      closeAuthModal();
+      setStatus(state.token ? 'API token saved' : 'API token cleared');
+      checkDaemon();
+      refresh();
+    }
+    function clearToken() {
+      state.token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      document.getElementById('auth-token-input').value = '';
+      closeAuthModal();
+      checkDaemon();
+    }
+    function openAuthModal() {
+      document.getElementById('auth-token-input').value = state.token;
+      document.getElementById('auth-modal').classList.add('open');
+    }
+    function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
+    function openHelpModal() { document.getElementById('help-modal').classList.add('open'); }
+    function closeHelpModal() { document.getElementById('help-modal').classList.remove('open'); }
+
+    async function checkDaemon() {
+      try {
+        const res = await fetch('/health');
+        state.daemonUp = res.ok;
+      } catch (_) { state.daemonUp = false; }
+      const pill = document.getElementById('daemon-pill');
+      pill.textContent = state.daemonUp ? 'daemon: UP' : 'daemon: DOWN';
+      pill.className = 'pill-badge ' + (state.daemonUp ? 'pill-ok' : 'pill-err');
+      if (!state.daemonUp) return;
+      try {
+        state.healthDetail = await api('/health/detail');
+        renderCyclePill();
+      } catch (_) { /* auth modal already opened if needed */ }
+      const authBadge = document.getElementById('auth-badge');
+      authBadge.textContent = state.token ? 'TOKEN' : 'OPEN';
+      authBadge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
+    }
+
+    function renderCyclePill() {
+      const h = state.healthDetail;
+      const el = document.getElementById('cycle-pill');
+      if (!h) { el.textContent = 'cycles: ?'; el.className = 'pill-badge pill-muted'; return; }
+      const bit = (name, c) => {
+        if (!c) return name + ' \u2013';
+        return name + (c.ok ? ' ok' : ' FAIL');
+      };
+      const anyFail = [h.last_grab_cycle, h.last_import_cycle, h.last_search_cycle, h.last_upgrade_cycle, h.last_transcode_cycle]
+        .filter(Boolean).some(c => !c.ok);
+      el.textContent = bit('grab', h.last_grab_cycle) + ' \u00b7 ' + bit('import', h.last_import_cycle) + ' \u00b7 ' +
+        bit('search', h.last_search_cycle) + ' \u00b7 ' + bit('upgrade', h.last_upgrade_cycle) + ' \u00b7 ' + bit('av1', h.last_transcode_cycle) +
+        (h.search_halted ? ' \u00b7 search HALTED' : '');
+      el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : 'pill-ok');
+    }
+
+    const TAB_TITLES = {
+      library: 'Library', add: 'Add Media', requests: 'User Requests & Approvals',
+      calendar: 'Calendar', review: 'Review Queue', stuck: 'Stuck Diagnostics',
+      history: 'Grab History', health: 'Daemon Health & Library Probes', profiles: 'Quality Profiles'
+    };
+
+    function switchTab(tab, keepDetail) {
+      state.tab = tab;
+      if (!keepDetail) { state.detailId = null; state.detail = null; }
+      state.confirmDeleteShow = false;
+      state.confirmDeleteFile = null;
+      state.profileDetail = null;
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || tab;
+      render();
+      refresh();
+    }
+
+    async function refresh() {
+      if (state.busy) return;
+      state.busy = true;
+      try {
+        switch (state.tab) {
+          case 'library':
+            if (state.detailId) state.detail = await api('/media/' + state.detailId);
+            else state.library = await api('/media');
+            break;
+          case 'add':
+            if (!state.roots) state.roots = await api('/library/roots');
+            break;
+          case 'requests': state.requests = await api('/requests'); break;
+          case 'calendar': state.calendar = await api('/calendar'); break;
+          case 'review': state.review = await api('/review'); break;
+          case 'stuck': state.stuck = await api('/stuck'); break;
+          case 'history': state.releases = await api('/releases'); break;
+          case 'health':
+            state.healthDetail = await api('/health/detail');
+            state.libraryHealth = await api('/library/health');
+            renderCyclePill();
+            break;
+          case 'profiles':
+            if (state.profileDetail) {
+              const fresh = await api('/quality-profiles');
+              state.profiles = fresh;
+              state.profileDetail = fresh.find(p => p.id === state.profileDetail.id) || null;
+            } else {
+              state.profiles = await api('/quality-profiles');
+            }
+            break;
+        }
+        updateBadges();
+        render();
+      } catch (e) {
+        setStatus('error: ' + e.message);
+      } finally {
+        state.busy = false;
+      }
+    }
+
+    function updateBadges() {
+      const missing = state.library.reduce((a, m) => a + (m.missing_count || 0), 0);
+      document.getElementById('badge-missing').textContent = missing;
+
+      const pending = state.requests.filter(r => r.status === 'pending').length;
+      const reqBadge = document.getElementById('badge-requests');
+      reqBadge.textContent = pending;
+      reqBadge.style.display = pending ? 'inline-flex' : 'none';
+
+      const reviewBadge = document.getElementById('badge-review');
+      reviewBadge.textContent = state.review.length;
+      reviewBadge.style.display = state.review.length ? 'inline-flex' : 'none';
+
+      const stuckN = state.stuck
+        ? (state.stuck.stalled_grabs || []).length + (state.stuck.maxed_out_search_targets || []).length
+        : 0;
+      const stuckBadge = document.getElementById('badge-stuck');
+      stuckBadge.textContent = stuckN;
+      stuckBadge.style.display = stuckN ? 'inline-flex' : 'none';
+    }
+
+    function render() {
+      const main = document.getElementById('main-content');
+      switch (state.tab) {
+        case 'library': main.innerHTML = state.detail ? renderDetail() : renderLibrary(); break;
+        case 'add': main.innerHTML = renderAdd(); break;
+        case 'requests': main.innerHTML = renderRequests(); break;
+        case 'calendar': main.innerHTML = renderCalendar(); break;
+        case 'review': main.innerHTML = renderReview(); break;
+        case 'stuck': main.innerHTML = renderStuck(); break;
+        case 'history': main.innerHTML = renderHistory(); break;
+        case 'health': main.innerHTML = renderHealth(); break;
+        case 'profiles': main.innerHTML = state.profileDetail ? renderProfileDetail() : renderProfiles(); break;
+      }
+    }
+
+    function focusInput(id) {
+      const el = document.getElementById(id);
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Library
+    // ---------------------------------------------------------------------
+    function renderLibrary() {
+      const q = state.libraryQuery.trim().toLowerCase();
+      let items = state.library.filter(m => {
+        if (q && !m.title.toLowerCase().includes(q)) return false;
+        if (state.libraryFilter === 'series') return m.kind === 'series';
+        if (state.libraryFilter === 'movies') return m.kind === 'movie';
+        if (state.libraryFilter === 'missing') return m.missing_count > 0;
+        if (state.libraryFilter === 'unmonitored') return !m.monitored;
+        return true;
+      });
+      items.sort((a, b) => {
+        if (state.librarySort === 'missing') return b.missing_count - a.missing_count;
+        if (state.librarySort === 'kind') return a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title);
+        return a.title.localeCompare(b.title);
+      });
+      const filters = [['all', 'All'], ['series', 'Series'], ['movies', 'Movies'], ['missing', 'Missing'], ['unmonitored', 'Unmonitored']];
+      const rows = items.map(m => {
+        const miss = m.missing_count > 0
+          ? `<span class="pill-badge ${m.monitored ? (m.episode_count && m.missing_count / m.episode_count > 0.25 ? 'pill-err' : 'pill-warn') : 'pill-muted'}">${m.missing_count} missing</span>`
+          : '<span class="pill-badge pill-ok">Complete</span>';
+        return `
+          <div class="list-row clickable" onclick="openDetail(${m.id})">
+            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              <span class="pill-badge ${m.kind === 'movie' ? 'pill-movie' : 'pill-tv'}">${m.kind === 'movie' ? 'Movie' : 'TV'}</span>
+              <div style="min-width:0;">
+                <div style="font-weight:700; ${m.monitored ? '' : 'opacity:0.55;'}">${escHtml(m.title)} <span class="dim">(${m.year || '-'})</span></div>
+                <div class="dim mono">${m.kind === 'movie' ? 'movie' : m.episode_count + ' episodes'} \u00b7 ${m.monitored ? 'monitored' : 'unmonitored'}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;" onclick="event.stopPropagation()">
+              ${miss}
+              <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored" onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+            </div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">No library items match the filter.</span></div>';
+
+      return `
+        <div class="view-stack">
+          <div class="toolbar">
+            <div class="toolbar-group">
+              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="state.libraryFilter='${k}'; render();">${l}</button>`).join('')}
+            </div>
+            <div class="toolbar-group">
+              <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" value="${escHtml(state.libraryQuery)}"
+                oninput="state.libraryQuery=this.value; render(); focusInput('lib-filter-input');" />
+              <select class="input" style="cursor:pointer;" onchange="state.librarySort=this.value; render();">
+                <option value="title" ${state.librarySort === 'title' ? 'selected' : ''}>Sort: Title</option>
+                <option value="missing" ${state.librarySort === 'missing' ? 'selected' : ''}>Sort: Missing Desc</option>
+                <option value="kind" ${state.librarySort === 'kind' ? 'selected' : ''}>Sort: Kind</option>
+              </select>
+            </div>
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);">
+              <span class="dim" style="font-weight:700;">Showing ${items.length} of ${state.library.length} tracked titles</span>
+              <span class="dim">Click a title to manage episodes, releases, or files</span>
+            </div>
+            ${rows}
+          </div>
+        </div>`;
+    }
+
+    function openDetail(id) {
+      state.detailId = id;
+      state.detail = null;
+      state.confirmDeleteShow = false;
+      state.confirmDeleteFile = null;
+      document.getElementById('topbar-title').textContent = 'Library Detail';
+      render();
+      refresh();
+    }
+
+    function backToLibrary() {
+      state.detailId = null;
+      state.detail = null;
+      document.getElementById('topbar-title').textContent = 'Library';
+      render();
+    }
+
+    function renderDetail() {
+      const m = state.detail;
+      if (!m) return '<div class="view-stack"><div class="card"><span class="dim">Loading detail...</span></div></div>';
+      const kindTag = m.kind === 'movie' ? '<span class="pill-badge pill-movie">Movie</span>' : '<span class="pill-badge pill-tv">TV Series</span>';
+
+      let body = '';
+      if (m.kind === 'movie') {
+        const delFile = state.confirmDeleteFile === 'movie'
+          ? `<button class="btn destructive-action" onclick="deleteMovieFile(${m.id})">Confirm Delete File on Disk</button>`
+          : `<button class="btn" onclick="state.confirmDeleteFile='movie'; setStatus('Click again to delete the movie file from disk'); render();">Delete File</button>`;
+        body = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Movie File</div>
+                <div style="margin-top:6px; display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                  ${m.episodes.length || state.library.find(x => x.id === m.id)?.missing_count === 0
+                    ? '<span class="pill-badge pill-ok">File on disk</span>'
+                    : '<span class="pill-badge pill-warn">Missing</span>'}
+                </div>
+              </div>
+              <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
+                <button class="btn suggested-action" onclick="openCandidates(${m.id}, null)">Pick Release</button>
+                ${delFile}
+              </div>
+            </div>
+            <div class="dim">Deleting the imported file removes the row and the file on disk, freeing the movie to be re-grabbed.</div>
+          </div>`;
+      } else {
+        const seasons = {};
+        m.episodes.forEach(ep => { (seasons[ep.season_number] = seasons[ep.season_number] || []).push(ep); });
+        body = Object.keys(seasons).sort((a, b) => a - b).map(sNum => {
+          const eps = seasons[sNum];
+          const allMon = eps.every(e => e.monitored);
+          return `
+            <div class="season-card">
+              <div class="season-header">
+                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files)</span></div>
+                <div style="display:flex; align-items:center; gap:var(--space-sm);">
+                  <span class="dim">Season Monitored</span>
+                  <button class="switch ${allMon ? 'checked' : ''}" onclick="toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
+                </div>
+              </div>
+              ${eps.map(ep => {
+                const pill = ep.has_file
+                  ? '<span class="pill-badge pill-ok">On disk</span>'
+                  : ep.monitored ? '<span class="pill-badge pill-warn">Missing</span>' : '<span class="pill-badge pill-muted">Unmonitored</span>';
+                const del = ep.has_file
+                  ? (state.confirmDeleteFile === ep.id
+                    ? `<button class="btn secondary destructive-action" onclick="deleteEpisodeFile(${ep.id})">Confirm Delete</button>`
+                    : `<button class="btn secondary" onclick="state.confirmDeleteFile=${ep.id}; setStatus('Click again to delete this episode file'); render();">Delete File</button>`)
+                  : '';
+                return `
+                  <div class="list-row">
+                    <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+                      <span class="mono" style="font-weight:700; min-width:60px;">S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}</span>
+                      <div style="min-width:0;">
+                        <div style="${ep.monitored ? '' : 'opacity:0.55;'}">${escHtml(ep.title || 'TBA')}</div>
+                        <div class="dim mono">${ep.air_date || 'unknown air date'}</div>
+                      </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
+                      ${pill}
+                      <button class="btn secondary" onclick="openCandidates(${m.id}, ${ep.id})">Pick Release</button>
+                      ${del}
+                      <button class="switch ${ep.monitored ? 'checked' : ''}" onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"></button>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>`;
+        }).join('');
+      }
+
+      const remove = state.confirmDeleteShow
+        ? `<button class="btn destructive-action" onclick="deleteMedia(${m.id})">Confirm Remove Tracking (keeps disk files)</button>`
+        : `<button class="btn" onclick="state.confirmDeleteShow=true; setStatus('Click again to remove from tracking; files on disk are kept'); render();">Remove</button>`;
+
+      return `
+        <div class="view-stack">
+          <div class="toolbar">
+            <button class="btn" onclick="backToLibrary()">\u2190 Back to Library</button>
+            <div class="toolbar-group">
+              ${m.kind === 'series' ? `<button class="btn" onclick="nextMissing()">Next Missing</button>` : ''}
+              <button class="btn suggested-action" onclick="searchNow(${m.id})">Search Now</button>
+              ${remove}
+            </div>
+          </div>
+          <div class="card">
+            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-md); flex-wrap:wrap;">
+              <div>
+                <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                  ${kindTag}
+                  <h2 style="margin:0; font-size:20px;">${escHtml(m.title)} <span class="dim">(${m.year || '-'})</span></h2>
+                </div>
+                <div class="dim mono" style="margin-top:6px;">Root: ${escHtml(m.root_folder)}</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:var(--space-sm);">
+                <span class="dim">Monitored</span>
+                <button class="switch ${m.monitored ? 'checked' : ''}" onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+              </div>
+            </div>
+          </div>
+          ${body}
+        </div>`;
+    }
+
+    async function toggleMediaMonitor(id, current) {
+      try {
+        await api('/media/' + id + (current ? '/unmonitor' : '/monitor'), { method: 'POST' });
+        setStatus('monitor state updated');
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    async function toggleEpisodeMonitor(id, current) {
+      try {
+        await api('/episode/' + id + (current ? '/unmonitor' : '/monitor'), { method: 'POST' });
+        setStatus('episode monitor state updated');
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    async function toggleSeasonMonitor(mediaId, season, monitored) {
+      try {
+        await api('/media/' + mediaId + '/season/' + season + (monitored ? '/monitor' : '/unmonitor'), { method: 'POST' });
+        setStatus('season ' + season + ' monitor state updated');
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    async function searchNow(id) {
+      setStatus('searching now...');
+      try {
+        const r = await api('/media/' + id + '/search', { method: 'POST' });
+        setStatus('search complete: ' + r.targets + ' target(s), ' + r.grabbed + ' grabbed, ' + r.errors + ' error(s)');
+        refresh();
+      } catch (e) { setStatus('search failed: ' + e.message); }
+    }
+    async function deleteMedia(id) {
+      try {
+        await api('/media/' + id, { method: 'DELETE' });
+        setStatus('removed from tracking (disk files kept)');
+        backToLibrary();
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    async function deleteMovieFile(id) {
+      try {
+        await api('/media/' + id + '/file', { method: 'DELETE' });
+        setStatus('movie file deleted; free to re-search');
+        state.confirmDeleteFile = null;
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    async function deleteEpisodeFile(id) {
+      try {
+        await api('/episode/' + id + '/file', { method: 'DELETE' });
+        setStatus('episode file deleted; free to re-search');
+        state.confirmDeleteFile = null;
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+    function nextMissing() {
+      const eps = state.detail ? state.detail.episodes : [];
+      const missing = eps.filter(e => e.monitored && !e.has_file);
+      if (!missing.length) { setStatus('no missing monitored episodes'); return; }
+      setStatus('next missing: S' + String(missing[0].season_number).padStart(2, '0') + 'E' + String(missing[0].episode_number).padStart(2, '0'));
+    }
+
+    // ---------------------------------------------------------------------
+    // Candidates modal
+    // ---------------------------------------------------------------------
+    async function openCandidates(mediaId, episodeId) {
+      state.candidatesTarget = { mediaId, episodeId };
+      state.candidates = [];
+      document.getElementById('candidates-title').textContent = episodeId ? 'Candidates: episode ' + episodeId : 'Candidates: media ' + mediaId;
+      document.getElementById('candidates-body').innerHTML = '<span class="dim">Fetching candidates (runs a real search)...</span>';
+      document.getElementById('candidates-modal').classList.add('open');
+      try {
+        state.candidates = await api((episodeId ? '/episode/' + episodeId : '/media/' + mediaId) + '/candidates');
+        renderCandidates();
+      } catch (e) {
+        document.getElementById('candidates-body').innerHTML = `<span class="pill-badge pill-err">${escHtml(e.message)}</span>`;
+      }
+    }
+    function closeCandidates() {
+      document.getElementById('candidates-modal').classList.remove('open');
+      state.candidates = [];
+      state.candidatesTarget = null;
+    }
+    function renderCandidates() {
+      const showRejected = document.getElementById('toggle-rejected').checked;
+      const list = state.candidates.filter(c => showRejected || !c.rejected_reason);
+      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${list.map((c, idx) => {
+        const verdict = c.rejected_reason
+          ? `<span class="pill-badge pill-err">REJECTED: ${escHtml(c.rejected_reason)}</span>`
+          : `<span class="pill-badge ${c.score >= 8 ? 'pill-ok' : 'pill-warn'}">score ${Number(c.score || 0).toFixed(1)}</span>`;
+        return `
+          <div class="list-row">
+            <div style="min-width:0;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="pill-badge pill-accent mono">${escHtml(c.source_name)}</span>
+                ${c.resolution ? `<span class="pill-badge pill-muted mono">${c.resolution}p</span>` : ''}
+                ${c.is_season_pack ? '<span class="pill-badge pill-tv">PACK</span>' : ''}
+                ${c.is_repack ? '<span class="pill-badge pill-ok">REPACK</span>' : ''}
+                <span class="dim mono">${c.seeders == null ? '?' : c.seeders}S / ${c.leechers == null ? '?' : c.leechers}L \u00b7 ${fmtBytes(c.size_bytes)}</span>
+              </div>
+              <div class="mono" style="font-size:13px; word-break:break-all;">${escHtml(c.raw_title)}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
+              ${verdict}
+              <button class="btn ${c.rejected_reason ? '' : 'suggested-action'} secondary" onclick="grabCandidate(${idx})">Grab</button>
+            </div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">No candidates.</span></div>'}</div>`;
+    }
+    async function grabCandidate(idx) {
+      const c = state.candidates[idx];
+      const t = state.candidatesTarget;
+      if (!c || !t) return;
+      try {
+        await api((t.episodeId ? '/episode/' + t.episodeId : '/media/' + t.mediaId) + '/candidates', {
+          method: 'POST',
+          body: { raw_title: c.raw_title, link: c.link, guid: c.guid, source_id: c.source_id }
+        });
+        setStatus('grabbed: ' + c.raw_title);
+        closeCandidates();
+        refresh();
+      } catch (e) { setStatus('grab failed: ' + e.message); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Add Media
+    // ---------------------------------------------------------------------
+    function renderAdd() {
+      const q = state.addQuery.trim().toLowerCase();
+      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
+      const rows = results.map((r, idx) => {
+        const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
+        return `
+          <div class="list-row">
+            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              <span class="pill-badge ${r.kind === 'series' ? 'pill-tv' : 'pill-movie'}">${r.kind === 'series' ? 'TV (TVDB)' : 'Movie (TMDB)'}</span>
+              <div style="min-width:0;">
+                <div style="font-weight:700;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></div>
+                <div class="dim mono">ID #${escHtml(r.external_id)} \u2192 ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>
+              </div>
+            </div>
+            <button class="btn suggested-action" onclick="addCatalog(${idx})">Add &amp; Monitor</button>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">Search TVDB and TMDB...</span></div>';
+
+      return `
+        <div class="view-stack">
+          <div class="card">
+            <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
+              <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..."
+                value="${escHtml(state.addQuery)}"
+                oninput="state.addQuery=this.value; render(); focusInput('add-search-input');"
+                onkeydown="if(event.key==='Enter') runAddSearch()" />
+              <button class="btn" onclick="runAddSearch()">Search</button>
+              <button class="btn" onclick="state.addQuery=''; state.addResults=[]; render();">Clear</button>
+            </div>
+            <div class="dim" style="margin-top:var(--space-sm);">
+              Queries both catalog providers at once. Added items land in their own
+              <span class="mono">{root}/{Title} ({Year})</span> folder.
+            </div>
+          </div>
+          <div class="boxed-list">${rows}</div>
+        </div>`;
+    }
+    async function runAddSearch() {
+      const q = state.addQuery.trim();
+      if (!q) return;
+      setStatus('searching TVDB and TMDB...');
+      try {
+        const [series, movies] = await Promise.all([
+          api('/search?q=' + encodeURIComponent(q) + '&kind=series'),
+          api('/search?q=' + encodeURIComponent(q) + '&kind=movie')
+        ]);
+        state.addResults = [
+          ...series.map(r => Object.assign({ kind: 'series' }, r)),
+          ...movies.map(r => Object.assign({ kind: 'movie' }, r))
+        ].sort((a, b) => a.title.localeCompare(b.title));
+        setStatus(state.addResults.length + ' catalog result(s)');
+        render();
+        focusInput('add-search-input');
+      } catch (e) { setStatus(e.message); }
+    }
+    async function addCatalog(idx) {
+      const q = state.addQuery.trim().toLowerCase();
+      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
+      const r = results[idx];
+      if (!r || !state.roots) return;
+      const root = r.kind === 'series' ? state.roots.series : state.roots.movies;
+      const folder = root.replace(/\/+$/, '') + '/' + r.title.replace(/[\/\\:*?"<>|]/g, '_') + (r.year ? ' (' + r.year + ')' : '');
+      try {
+        if (r.kind === 'series') {
+          await api('/media', { method: 'POST', body: { tvdb_id: String(r.external_id), title: r.title, year: r.year, aliases: [], root_folder: folder } });
+        } else {
+          await api('/media/movie', { method: 'POST', body: { tmdb_id: String(r.external_id), title: r.title, year: r.year, root_folder: folder } });
+        }
+        setStatus('added ' + r.title);
+        state.addQuery = '';
+        state.addResults = [];
+        render();
+      } catch (e) { setStatus('add failed: ' + e.message); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Requests
+    // ---------------------------------------------------------------------
+    function requestStatusPill(r) {
+      switch (r.status) {
+        case 'pending': return '<span class="pill-badge pill-warn">Pending Approval</span>';
+        case 'approved': return '<span class="pill-badge pill-accent">Approved &middot; Searching</span>';
+        case 'downloading': return '<span class="pill-badge pill-accent">Downloading</span>';
+        case 'available': return '<span class="pill-badge pill-ok">Available on Jellyfin</span>';
+        case 'disapproved': return '<span class="pill-badge pill-err">Disapproved</span>';
+        case 'cancelled': return '<span class="pill-badge pill-muted">Cancelled</span>';
+        default: return `<span class="pill-badge pill-muted">${escHtml(r.status)}</span>`;
+      }
+    }
+    function renderRequests() {
+      const filters = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Disapproved']];
+      const list = state.requests.filter(r => state.requestsFilter === 'all' || r.status === state.requestsFilter);
+      const count = s => state.requests.filter(r => r.status === s).length;
+      const rows = list.map(r => {
+        const isTv = r.kind === 'series';
+        const d = r.download;
+        const dl = d && (r.status === 'downloading' || r.status === 'approved') ? `
+          <div style="display:flex; flex-direction:column; gap:4px; max-width:640px;">
+            <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;" class="mono dim">
+              <span>${escHtml(d.state)} \u00b7 ${Math.round((d.progress || 0) * 100)}%${d.size_bytes ? ' \u00b7 ' + fmtBytes(d.downloaded_bytes) + ' / ' + fmtBytes(d.size_bytes) : ''}</span>
+              <span><span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span> \u00b7 ETA ${fmtEta(d.eta_secs)}${d.seeders != null ? ' \u00b7 ' + d.seeders + ' seeders' : ''}</span>
+            </div>
+            <div class="score-meter" style="width:100%;"><div class="score-meter-fill" style="width:${Math.round((d.progress || 0) * 100)}%;"></div></div>
+          </div>` : '';
+        const q = r.quality ? `
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+            ${r.quality.resolution ? `<span class="pill-badge pill-muted mono">${escHtml(r.quality.resolution)}</span>` : ''}
+            ${r.quality.source ? `<span class="pill-badge pill-muted mono">${escHtml(r.quality.source)}</span>` : ''}
+            ${r.quality.video_codec ? `<span class="pill-badge pill-muted mono">${escHtml(r.quality.video_codec)}${r.quality.bit_depth ? ' ' + r.quality.bit_depth + '-bit' : ''}</span>` : ''}
+            ${r.quality.container ? `<span class="pill-badge pill-muted mono">${escHtml(r.quality.container)}</span>` : ''}
+            ${r.quality.audio_langs ? `<span class="pill-badge pill-muted mono">audio: ${escHtml(r.quality.audio_langs)}</span>` : ''}
+            ${r.quality.subtitle_langs ? `<span class="pill-badge pill-muted mono">subs: ${escHtml(r.quality.subtitle_langs)}</span>` : ''}
+            ${r.quality.size_bytes ? `<span class="pill-badge pill-ok mono">${fmtBytes(r.quality.size_bytes)}</span>` : ''}
+          </div>` : '';
+        const approve = r.status === 'pending' ? `
+          <button class="btn suggested-action" onclick="approveRequest(${r.id})">Approve &amp; Add</button>
+          <button class="btn destructive-action" onclick="state.disapproveTargetId=${r.id}; render();">Disapprove</button>` : '';
+        const disapproveEditor = state.disapproveTargetId === r.id ? `
+          <div style="margin-top:10px; display:flex; gap:var(--space-sm); flex-wrap:wrap; align-items:center;">
+            <input id="disapprove-reason-input" class="input" style="flex:1; min-width:220px;" placeholder="Optional reason shown to @${escHtml(r.username)}..."
+              value="${escHtml(state.disapproveReasonDraft || '')}"
+              oninput="state.disapproveReasonDraft=this.value" onkeydown="if(event.key==='Enter') confirmDisapprove(${r.id})" />
+            <button class="btn destructive-action secondary" onclick="confirmDisapprove(${r.id})">Confirm Disapprove</button>
+            <button class="btn secondary" onclick="state.disapproveTargetId=null; render();">Cancel</button>
+          </div>` : '';
+        return `
+          <div class="list-row" style="align-items:flex-start;">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
+                <span style="font-weight:700; font-size:15px;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></span>
+                ${requestStatusPill(r)}
+                <span class="pill-badge pill-muted">@${escHtml(r.username)}</span>
+                <span class="dim mono">${fmtDate(r.created_at)}</span>
+              </div>
+              <div class="dim" style="margin-top:4px;">
+                Scope: <span class="mono">${escHtml(r.scope)}</span>
+                ${r.note ? ' \u00b7 Note: "' + escHtml(r.note) + '"' : ''}
+              </div>
+              ${dl}${q}
+              ${r.release_raw_title ? `<div class="dim mono" style="margin-top:4px; word-break:break-all;">Grabbed: ${escHtml(r.release_raw_title)}${r.release_score != null ? ' \u00b7 score ' + Number(r.release_score).toFixed(1) : ''}${r.release_status ? ' \u00b7 ' + escHtml(r.release_status) : ''}</div>` : ''}
+              ${r.admin_note ? `<div class="dim" style="margin-top:4px; ${r.status === 'disapproved' ? 'color:#ff8b92;' : ''}">${r.status === 'disapproved' ? 'Reason: ' : 'Note: '}${escHtml(r.admin_note)}</div>` : ''}
+              ${disapproveEditor}
+            </div>
+            <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">${approve}</div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">No requests.</span></div>';
+
+      return `
+        <div class="view-stack">
+          <div class="stats-grid">
+            <div class="stat-card"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></div>
+            <div class="stat-card"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></div>
+            <div class="stat-card"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></div>
+            <div class="stat-card"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></div>
+          </div>
+          <div class="toolbar">
+            <div class="toolbar-group">
+              ${filters.map(([k, l]) => `<button class="chip ${state.requestsFilter === k ? 'active' : ''}" onclick="state.requestsFilter='${k}'; render();">${l}</button>`).join('')}
+            </div>
+            <div class="toolbar-group">
+              <a class="btn secondary" href="/request" style="text-decoration:none;">Open User Portal</a>
+            </div>
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);">
+              <span style="font-weight:700;">Incoming Jellyfin User Requests</span>
+              <span class="dim">Approving adds to the library and dispatches a search</span>
+            </div>
+            ${rows}
+          </div>
+        </div>`;
+    }
+    async function approveRequest(id) {
+      try {
+        await api('/requests/' + id + '/approve', { method: 'POST' });
+        setStatus('approved: added to library, search dispatched');
+        refresh();
+      } catch (e) { setStatus('approve failed: ' + e.message); }
+    }
+    async function confirmDisapprove(id) {
+      const reason = state.disapproveReasonDraft || '';
+      try {
+        await api('/requests/' + id + '/disapprove', { method: 'POST', body: { reason } });
+        state.disapproveTargetId = null;
+        state.disapproveReasonDraft = '';
+        setStatus('request disapproved');
+        refresh();
+      } catch (e) { setStatus('disapprove failed: ' + e.message); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Calendar
+    // ---------------------------------------------------------------------
+    function renderCalendar() {
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = state.calendar.map(c => {
+        let pill = '';
+        if (c.has_file) pill = '<span class="pill-badge pill-ok">Have it</span>';
+        else if (!c.monitored) pill = '<span class="pill-badge pill-muted">Unmonitored</span>';
+        else if (c.air_date > today) pill = '<span class="pill-badge pill-warn">Upcoming</span>';
+        else pill = '<span class="pill-badge pill-err">Aired, missing</span>';
+        const isToday = c.air_date === today;
+        return `
+          <div class="list-row clickable" style="${isToday ? 'background:var(--accent-soft);' : ''}" onclick="openDetail(${c.media_item_id})">
+            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              <span class="mono" style="min-width:96px; font-weight:${isToday ? 700 : 400};">${escHtml(c.air_date)}</span>
+              ${isToday ? '<span class="pill-badge pill-accent">Today</span>' : ''}
+              <span class="mono dim">S${String(c.season_number).padStart(2, '0')}E${String(c.episode_number).padStart(2, '0')}</span>
+              <div style="min-width:0;"><span style="font-weight:700;">${escHtml(c.media_title)}</span><span class="dim"> \u00b7 ${escHtml(c.title || '')}</span></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">${pill}</div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">Nothing in the calendar window.</span></div>';
+      return `
+        <div class="view-stack">
+          <div class="card"><span class="dim">Window: 7 days past to 21 days forward. Click an entry to open its show.</span></div>
+          <div class="boxed-list">${rows}</div>
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------------
+    // Review queue
+    // ---------------------------------------------------------------------
+    function renderReview() {
+      const rows = state.review.map(r => {
+        const pct = Math.round(r.confidence * 100);
+        const cls = pct < 70 ? 'pill-err' : pct < 85 ? 'pill-warn' : 'pill-ok';
+        return `
+          <div class="list-row">
+            <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
+              <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                <span class="pill-badge ${cls}">${pct}% match</span>
+                <span style="font-weight:700;">\u2192 ${escHtml(r.candidate_media_title || 'Unknown')}</span>
+                <span class="dim mono">${fmtDate(r.created_at)}</span>
+              </div>
+              <div class="mono" style="font-size:13px; word-break:break-all;">${escHtml(r.raw_release_title)}</div>
+            </div>
+            <div style="display:flex; gap:var(--space-sm); flex-shrink:0;">
+              <button class="btn suggested-action" onclick="resolveReview(${r.id}, true)">Approve &amp; Grab</button>
+              <button class="btn destructive-action" onclick="resolveReview(${r.id}, false)">Reject</button>
+            </div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">Review queue is empty.</span></div>';
+      return `
+        <div class="view-stack">
+          <div class="card"><span class="dim">Low-confidence fuzzy title matches from the local ONNX embedding model plus the token-overlap gate. Approving sends the release to qBittorrent.</span></div>
+          <div class="boxed-list">${rows}</div>
+        </div>`;
+    }
+    async function resolveReview(id, approve) {
+      try {
+        await api('/review/' + id + (approve ? '/approve' : '/reject'), { method: 'POST' });
+        setStatus((approve ? 'approved' : 'rejected') + ' review item');
+        refresh();
+      } catch (e) { setStatus(e.message); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Stuck
+    // ---------------------------------------------------------------------
+    function renderStuck() {
+      const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
+      const stalled = (s.stalled_grabs || []).map(g => `
+        <div class="list-row clickable" onclick="openDetail(${g.media_item_id})">
+          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
+          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
+            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">Open \u2192</span>
+          </div>
+        </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
+      const maxed = (s.maxed_out_search_targets || []).map(t => `
+        <div class="list-row clickable" onclick="openDetail(${t.media_item_id})">
+          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
+          <div style="display:flex; align-items:center; gap:var(--space-sm);">
+            <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><span class="dim">Pick Release \u2192</span>
+          </div>
+        </div>`).join('') || '<div class="list-row"><span class="dim">No targets at max search backoff.</span></div>';
+      return `
+        <div class="view-stack">
+          <div class="stats-grid">
+            <div class="stat-card"><span class="stat-label">Stalled Grabs (&gt;48h)</span><span class="stat-value" style="color:var(--status-warn);">${(s.stalled_grabs || []).length}</span></div>
+            <div class="stat-card"><span class="stat-label">Maxed Search Targets</span><span class="stat-value" style="color:var(--status-err);">${(s.maxed_out_search_targets || []).length}</span></div>
+            <div class="stat-card"><span class="stat-label">Pending Review Queue</span><span class="stat-value">${s.review_queue_depth || 0}</span></div>
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to show</span></div>
+            ${stalled}
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open and pick manually</span></div>
+            ${maxed}
+          </div>
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------------
+    // History
+    // ---------------------------------------------------------------------
+    function renderHistory() {
+      const rows = state.releases.map(r => {
+        const cls = r.status === 'imported' || r.status === 'upgraded' ? 'pill-ok' : r.status === 'failed' ? 'pill-err' : 'pill-warn';
+        return `
+          <div class="list-row">
+            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              <span class="pill-badge ${cls}">${escHtml(r.status)}</span>
+              <div style="min-width:0;">
+                <div style="font-weight:700;">${escHtml(r.media_title)}</div>
+                <div class="mono dim" style="word-break:break-all;">${escHtml(r.raw_title)}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;">
+              <span class="pill-badge pill-accent mono">score ${Number(r.score || 0).toFixed(1)}</span>
+              <span class="dim mono">${fmtDate(r.grabbed_at)}</span>
+            </div>
+          </div>`;
+      }).join('') || '<div class="list-row"><span class="dim">No releases yet.</span></div>';
+      return `
+        <div class="view-stack">
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Recent Releases</span><span class="dim">grabbed_at DESC, max 200</span></div>
+            ${rows}
+          </div>
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------------
+    // Health
+    // ---------------------------------------------------------------------
+    function renderHealth() {
+      const h = state.healthDetail;
+      const lh = state.libraryHealth;
+      const cycles = h ? [
+        ['Grab Cycle', h.last_grab_cycle], ['Import Cycle', h.last_import_cycle],
+        ['Search Cycle', h.last_search_cycle], ['Upgrade Cycle', h.last_upgrade_cycle],
+        ['Transcode Cycle', h.last_transcode_cycle]
+      ] : [];
+      const s = lh ? lh.summary : null;
+      const totalRes = s ? (s.sd_count + s.hd_720p_count + s.full_hd_1080p_count + s.uhd_4k_count) || 1 : 1;
+      const pct = n => ((n / totalRes) * 100).toFixed(1);
+      const flags = lh ? [
+        ['Corrupt / unreadable', lh.corrupt_files, 'pill-err'],
+        ['Under 1080p', lh.under_quality_files, 'pill-warn'],
+        ['No English audio', lh.no_english_audio_files, 'pill-warn'],
+        ['Non-English default audio', lh.non_english_default_audio_files, 'pill-warn'],
+        ['No subtitles', lh.no_subtitle_files, 'pill-muted']
+      ] : [];
+      return `
+        <div class="view-stack">
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);">
+              <span style="font-weight:700;">Background Pipeline Cycles</span>
+              ${h && h.search_halted ? '<span class="pill-badge pill-warn">Search halted (max backoff)</span>' : '<span class="pill-badge pill-ok">Healthy</span>'}
+            </div>
+            ${cycles.map(([name, c]) => `
+              <div class="list-row">
+                <div><div style="font-weight:700;">${name}</div><div class="dim mono">${c ? escHtml(c.detail) : 'not run yet'}</div></div>
+                <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
+                  <span class="dim mono">${c ? fmtDate(c.at) : ''}</span>
+                  <span class="pill-badge ${!c ? 'pill-muted' : c.ok ? 'pill-ok' : 'pill-err'}">${!c ? 'N/A' : c.ok ? 'OK' : 'FAIL'}</span>
+                </div>
+              </div>`).join('')}
+          </div>
+          ${s ? `
+          <div class="stats-grid">
+            <div class="stat-card"><span class="stat-label">Total Library Files</span><span class="stat-value">${s.total_files.toLocaleString()}</span><span class="dim">${s.probed_files} ffprobe-verified</span></div>
+            <div class="stat-card"><span class="stat-label">Storage Used</span><span class="stat-value">${(s.total_size_bytes / 1099511627776).toFixed(2)} TiB</span></div>
+            <div class="stat-card"><span class="stat-label">Subtitle Coverage</span><span class="stat-value">${s.pct_with_subtitles.toFixed(1)}%</span></div>
+            <div class="stat-card"><span class="stat-label">Video Codecs</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                ${s.by_video_codec.map(c => `<span class="pill-badge pill-accent mono">${escHtml(c.codec)}: ${c.count}</span>`).join('') || '<span class="dim">none probed</span>'}
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Resolution Distribution (ffprobe ground truth)</span>
+              <div class="dim mono" style="display:flex; gap:var(--space-md); flex-wrap:wrap;">
+                <span>4K: ${s.uhd_4k_count}</span><span>1080p: ${s.full_hd_1080p_count}</span>
+                <span>720p: ${s.hd_720p_count}</span><span>SD: ${s.sd_count}</span>
+              </div>
+            </div>
+            <div class="stacked-bar">
+              <div class="bar-seg" style="width:${pct(s.uhd_4k_count)}%; background:var(--tag-movie);" title="4K"></div>
+              <div class="bar-seg" style="width:${pct(s.full_hd_1080p_count)}%; background:var(--status-ok);" title="1080p"></div>
+              <div class="bar-seg" style="width:${pct(s.hd_720p_count)}%; background:var(--status-warn);" title="720p"></div>
+              <div class="bar-seg" style="width:${pct(s.sd_count)}%; background:var(--status-err);" title="SD"></div>
+            </div>
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe</span></div>
+            ${flags.map(([label, files, cls]) => files.map(f => `
+              <div class="list-row">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                    <span class="pill-badge ${cls}">${label}</span>
+                    <span style="font-weight:700;">${escHtml(f.media_title)} ${f.episode_label ? '<span class="mono">' + escHtml(f.episode_label) + '</span>' : ''}</span>
+                  </div>
+                  <div class="dim mono" style="margin-top:3px; word-break:break-all;">${escHtml(f.path)}</div>
+                </div>
+              </div>`).join('')).join('')}
+            ${lh.duplicate_groups.map(d => `
+              <div class="list-row">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:var(--space-sm);">
+                    <span class="pill-badge pill-warn">Duplicate (${d.paths.length} copies)</span>
+                    <span style="font-weight:700;">${escHtml(d.media_title)} <span class="mono">${escHtml(d.episode_label || '')}</span></span>
+                  </div>
+                  <div class="dim mono" style="margin-top:4px;">${d.paths.map(escHtml).join('<br/>')}</div>
+                </div>
+              </div>`).join('')}
+            ${flags.every(([, files]) => !files.length) && !lh.duplicate_groups.length ? '<div class="list-row"><span class="dim">Nothing flagged: library looks clean.</span></div>' : ''}
+          </div>` : '<div class="card"><span class="dim">Loading library health...</span></div>'}
+        </div>`;
+    }
+
+    // ---------------------------------------------------------------------
+    // Quality profiles
+    // ---------------------------------------------------------------------
+    const WEIGHT_META = [
+      ['seeder', 'Seeder Log-Scale', 'ln(seeders + 1) multiplier'],
+      ['resolution_tier', 'Resolution Tier', '2160p=3, 1080p=2, 720p=1'],
+      ['source_tier', 'Source Tier', 'Remux=5, BluRay=4, WEB-DL=3, WEBRip=2, HDTV=1'],
+      ['codec_tier', 'Codec Tier', 'AV1=3, HEVC=2, H264=1'],
+      ['bit_depth', '10-bit Bonus', 'added when 10-bit is parsed'],
+      ['container', 'Matroska (.mkv)', 'added for MKV container'],
+      ['group_allowlist', 'Allowlisted Group', 'bonus for trusted release groups'],
+      ['repack', 'Repack / Proper', 'supersedes existing releases'],
+      ['hdr', 'HDR / Dolby Vision', 'movie profiles only (0 on TV/anime)']
+    ];
+    function renderProfiles() {
+      return `
+        <div class="view-stack">
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Quality Profiles</span><span class="dim">click to edit scoring weights</span></div>
+            ${state.profiles.map(p => `
+              <div class="list-row clickable" onclick="openProfile(${p.id})">
+                <div><span style="font-weight:700;">${escHtml(p.name)}</span> <span class="dim">(${escHtml(p.kind)})</span></div>
+                <span class="dim">Edit weights \u2192</span>
+              </div>`).join('') || '<div class="list-row"><span class="dim">No profiles.</span></div>'}
+          </div>
+        </div>`;
+    }
+    function openProfile(id) {
+      state.profileDetail = state.profiles.find(p => p.id === id) || null;
+      if (state.profileDetail) render();
+    }
+    function renderProfileDetail() {
+      const p = state.profileDetail;
+      const rows = WEIGHT_META.map(([key, label, hint]) => {
+        const value = p.weights[key] == null ? 0 : p.weights[key];
+        const disabled = p.kind === 'tv' && key === 'hdr';
+        return `
+          <div class="list-row">
+            <div style="min-width:220px;">
+              <div style="font-weight:700;">${label} <span class="dim mono">(${key})</span></div>
+              <div class="dim">${hint}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-md);">
+              <input type="range" min="0" max="6" step="0.25" value="${value}" ${disabled ? 'disabled' : ''}
+                oninput="state.profileDetail.weights['${key}']=parseFloat(this.value); this.nextElementSibling.value=this.value;" style="accent-color:var(--accent); width:180px;" />
+              <input type="number" min="0" max="20" step="0.25" value="${value}" ${disabled ? 'disabled' : ''}
+                class="input mono" style="width:84px; text-align:right; padding:4px 8px;"
+                onchange="state.profileDetail.weights['${key}']=parseFloat(this.value)||0; this.previousElementSibling.value=this.value;" />
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="view-stack">
+          <div class="toolbar">
+            <button class="btn" onclick="state.profileDetail=null; render();">\u2190 Back to Profiles</button>
+            <div class="toolbar-group">
+              <button class="btn" onclick="resetWeights()">Reset Defaults</button>
+              <button class="btn suggested-action" onclick="saveWeights()">Save Weights</button>
+            </div>
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);">
+              <span style="font-weight:700;">${escHtml(p.name)} - Scoring Weights</span>
+              <span class="dim">PUT /quality-profiles/${p.id}/weights (full replacement)</span>
+            </div>
+            ${rows}
+          </div>
+        </div>`;
+    }
+    function resetWeights() {
+      const p = state.profileDetail;
+      if (!p) return;
+      p.weights = {
+        seeder: 1, resolution_tier: 3, source_tier: 3, codec_tier: 2, bit_depth: 0.5,
+        container: 0.25, group_allowlist: 1, repack: 1.5, hdr: p.kind === 'movie' ? 2 : 0
+      };
+      setStatus('reset to built-in defaults (not saved yet)');
+      render();
+    }
+    async function saveWeights() {
+      const p = state.profileDetail;
+      if (!p) return;
+      try {
+        await api('/quality-profiles/' + p.id + '/weights', { method: 'PUT', body: { weights: p.weights } });
+        setStatus('saved weights for ' + p.name);
+      } catch (e) { setStatus('save failed: ' + e.message); }
+    }
+
+    // ---------------------------------------------------------------------
+    // Keyboard shortcuts
+    // ---------------------------------------------------------------------
+    document.addEventListener('keydown', (e) => {
+      const inInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
+      if (e.key === 'Escape') {
+        closeCandidates(); closeHelpModal(); closeAuthModal();
+        if (state.tab === 'library' && state.detail && !inInput) backToLibrary();
+        else if (inInput) document.activeElement.blur();
+        return;
+      }
+      if (inInput) return;
+      const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];
+      if (e.key >= '1' && e.key <= '9') { switchTab(tabs[parseInt(e.key, 10) - 1]); return; }
+      if (e.key === '?') { openHelpModal(); return; }
+      if (e.key === 'R') { refresh(); return; }
+      if (e.key === '/' && state.tab === 'library' && !state.detail) {
+        e.preventDefault();
+        document.getElementById('lib-filter-input')?.focus();
+      }
+    });
+
+    // Poll the requests page so download speed/progress stay live.
+    setInterval(async () => {
+      if (state.tab !== 'requests' || document.hidden || state.busy) return;
+      if (document.querySelector('.modal-backdrop.open')) return;
+      if (state.disapproveTargetId) return;
+      try {
+        state.requests = await api('/requests');
+        updateBadges();
+        render();
+      } catch (_) { /* transient */ }
+    }, 5000);
+
+    // Boot: daemon status first, then the active view. Requests are also
+    // loaded up front so the sidebar badge is meaningful immediately.
+    (async () => {
+      await checkDaemon();
+      try { state.requests = await api('/requests'); } catch (_) {}
+      await refresh();
+      updateBadges();
+    })();
+  </script>
+</body>
+</html>

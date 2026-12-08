@@ -97,12 +97,29 @@ pub struct QbitClient {
     grab_lock: tokio::sync::Mutex<()>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Default)]
 pub struct TorrentInfo {
     pub hash: String,
     pub name: String,
     pub state: String,
     pub progress: f64,
+    /// Live transfer stats, read by the request portal to show a user how
+    /// their request is actually progressing. `#[serde(default)]` so an
+    /// older/newer qBittorrent that omits a field degrades to 0 instead of
+    /// failing the whole `torrents/info` parse (which would take the grab/
+    /// import loop down with it).
+    #[serde(default)]
+    pub dlspeed: i64,
+    #[serde(default)]
+    pub eta: i64,
+    #[serde(default)]
+    pub size: i64,
+    #[serde(default)]
+    pub downloaded: i64,
+    #[serde(default)]
+    pub seeds: i64,
+    #[serde(default)]
+    pub num_seeds: i64,
     // Not read internally today, but kept to mirror qBittorrent's actual API
     // shape 1:1: useful in `{:?}` debug logging and cheap to keep in sync.
     #[allow(dead_code)]

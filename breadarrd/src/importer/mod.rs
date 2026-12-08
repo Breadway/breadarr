@@ -3739,6 +3739,7 @@ mod tests {
                 progress: 1.0,
                 save_path: dir.to_string_lossy().to_string(),
                 content_path: complete_content.to_string_lossy().to_string(),
+                ..Default::default()
             },
             TorrentInfo {
                 hash: "hash-downloading".to_string(),
@@ -3750,6 +3751,7 @@ mod tests {
                     .join("downloading-content")
                     .to_string_lossy()
                     .to_string(),
+                ..Default::default()
             },
             // hash-missing-fresh and hash-missing-stale are deliberately
             // absent: simulating torrents qBit no longer knows about.
@@ -3825,6 +3827,7 @@ mod tests {
             progress: 1.0,
             save_path: "/tmp".to_string(),
             content_path: "/tmp/somewhere-mid-move".to_string(),
+            ..Default::default()
         }];
 
         let (stats, _) = process_pending_grabs(&conn, &pending, &torrents, "", "", None).unwrap();
@@ -3880,6 +3883,7 @@ mod tests {
             progress: 1.0,
             save_path: dir.to_string_lossy().to_string(),
             content_path: dir.to_string_lossy().to_string(),
+            ..Default::default()
         }];
 
         for i in 1..MAX_IMPORT_ERRORS {
@@ -3942,6 +3946,7 @@ mod tests {
             progress: 0.4,
             save_path: dir.to_string_lossy().to_string(),
             content_path: content.to_string_lossy().to_string(),
+            ..Default::default()
         }];
 
         let (stats, hashes) = process_pending_grabs(&conn, &pending, &torrents, "", "", None).unwrap();
@@ -5238,6 +5243,7 @@ mod tests {
             progress: 1.0,
             save_path: dir.to_string_lossy().to_string(),
             content_path: pack_dir.to_string_lossy().to_string(),
+            ..Default::default()
         }];
 
         let (stats, hashes) = process_pending_grabs(&conn, &pending, &torrents, "", "", None).unwrap();

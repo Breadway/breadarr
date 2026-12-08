@@ -145,3 +145,22 @@ anime_svtav1_max_threads = 4
 min_size_reduction_pct = 0.10
 skip_below_ceiling_ratio = 0.5
 verify_sample_secs = 20.0
+
+[web]
+# breadarrd serves both web UIs itself:
+#   /          admin console (library, requests, review, health, profiles)
+#   /request   Jellyfin-backed user request portal
+# Sign-in for the portal verifies credentials against jellyfin.base_url
+# above; breadarr stores no password, only an in-memory session cookie.
+enabled = true
+# Extra Jellyfin usernames treated as breadarr admins. Jellyfin's own
+# IsAdministrator policy already grants admin; this is for household
+# accounts that should approve requests without being Jellyfin admins.
+admin_users = []
+# Portal login lifetime in hours. Sessions are in memory, so a daemon
+# restart logs everyone out regardless.
+session_ttl_hours = 72
+# Set true when the portal is reached over HTTPS (e.g. behind Caddy). A
+# Secure cookie is never sent over plain HTTP, so leaving this false is
+# required for loopback/LAN HTTP access.
+secure_cookies = false

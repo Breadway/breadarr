@@ -43,6 +43,16 @@ pub async fn list(
     Ok(Json(rows))
 }
 
+/// The configured category roots, so a web/mobile client can build the same
+/// `{root}/{Title} ({Year})` folder the TUI does without hardcoding paths.
+/// Authenticated like every other admin route: these are filesystem paths.
+pub async fn library_roots(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "series": state.config.default_root_folder().to_string_lossy(),
+        "movies": state.config.movies_root_folder().to_string_lossy(),
+    }))
+}
+
 pub async fn detail(
     State(state): State<AppState>,
     Path(id): Path<i64>,

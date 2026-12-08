@@ -4,9 +4,8 @@ use breadarr_shared::dto::{
     MediaItemSummary, QualityProfileSummary, ReleaseCandidate, ReleaseSummary, ReviewQueueEntry,
     SearchNowResult, SearchResult, StuckReport, WeightsDto,
 };
-use breadarr_shared::DaemonClient;
+use breadarr_shared::{item_root_folder, DaemonClient};
 use ratatui::widgets::ListState;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// Category roots the TUI's "Add" flow can place new items under: kept as
@@ -16,36 +15,6 @@ use std::time::{Duration, Instant};
 pub struct LibraryRoots {
     pub series: String,
     pub movies: String,
-}
-
-/// Builds the per-item folder a freshly added series/movie lands in:
-/// `{root}/{Title} ({Year})`, matching the convention the importer already
-/// assumes (`import_one` places a movie's file directly inside its
-/// `media_item.root_folder`, with no further subfolder of its own, and
-/// `season_dir` does the same for a show's `Season NN` folders). Passing the
-/// bare category root straight through as `root_folder`: the bug this
-/// replaces, landed every new grab directly in that shared root instead of
-/// its own show/movie folder.
-fn item_root_folder(root: &str, title: &str, year: Option<i64>) -> String {
-    let sanitized: String = title
-        .chars()
-        .map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c })
-        .collect();
-    // `.` / `..` survive the character class above and would make
-    // `root.join(...)` walk out of the library root.
-    let sanitized = if sanitized == "." || sanitized == ".." {
-        "_".to_string()
-    } else {
-        sanitized
-    };
-    let folder_name = match year {
-        Some(y) => format!("{sanitized} ({y})"),
-        None => sanitized,
-    };
-    Path::new(root)
-        .join(folder_name)
-        .to_string_lossy()
-        .to_string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1353,29 +1322,11 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        clamp_list_state, health_row_count, item_root_folder, next_missing_index,
-        title_matches_query,
-    };
+    use super::{clamp_list_state, health_row_count, next_missing_index, title_matches_query};
     use breadarr_shared::dto::{
         DuplicateGroup, EpisodeSummary, FlaggedFile, LibraryHealthReport, LibrarySummary,
     };
     use ratatui::widgets::ListState;
-
-    #[test]
-    fn item_root_folder_replaces_dot_and_dotdot() {
-        assert_eq!(item_root_folder("/lib", "..", None), "/lib/_");
-        assert_eq!(item_root_folder("/lib", ".", None), "/lib/_");
-        assert_eq!(item_root_folder("/lib", "..", Some(2020)), "/lib/_ (2020)");
-    }
-
-    #[test]
-    fn item_root_folder_sanitizes_hostile_characters() {
-        assert_eq!(
-            item_root_folder("/lib", "Foo: Bar/Baz", Some(2020)),
-            "/lib/Foo_ Bar_Baz (2020)"
-        );
-    }
 
     #[test]
     fn title_matches_query_is_case_insensitive_substring() {

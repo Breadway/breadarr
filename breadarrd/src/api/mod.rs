@@ -3,7 +3,7 @@ pub mod routes;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -11,10 +11,15 @@ use axum::Router;
 use rusqlite::Connection;
 use tokio::sync::Mutex;
 
+use crate::jellyfin::JellyfinClient;
 use crate::metadata::tmdb::TmdbClient;
 use crate::metadata::tvdb::TvdbClient;
 use crate::qbit::QbitClient;
 use crate::scheduler::SearchCycleStats;
+use crate::session::{PortalSession, SessionStore};
+
+/// Name of the cookie carrying the portal session token.
+pub const SESSION_COOKIE: &str = "breadarr_session";
 
 /// A `tokio::sync::Mutex`, not `std::sync::Mutex`: several handlers (e.g.
 /// review-queue approval) interleave synchronous DB calls with `.await`ed
@@ -27,6 +32,10 @@ pub struct AppState {
     pub tmdb: Option<Arc<TmdbClient>>,
     pub qbit: Option<Arc<QbitClient>>,
     pub qbit_category: String,
+    pub jellyfin: Option<Arc<JellyfinClient>>,
+    /// Jellyfin-backed web portal logins, held in memory (see
+    /// `crate::session`).
+    pub sessions: Arc<SessionStore>,
     pub cycle_status: Arc<std::sync::Mutex<CycleStatus>>,
     pub config: breadarr_shared::Config,
     /// `None` when the background loop isn't running (qbit not
@@ -38,6 +47,46 @@ pub struct AppState {
     /// through the loop's own already-running instance also means these
     /// reuse its already-loaded title-matcher/sources for free.
     pub background_tx: Option<tokio::sync::mpsc::Sender<BackgroundRequest>>,
+}
+
+/// Who an authenticated request acts as. A bearer API token (the TUI, the
+/// MCP server, scripts) is a full admin principal with no personal
+/// identity; a portal session carries the Jellyfin user and whatever
+/// admin rights Jellyfin/config granted them.
+#[derive(Debug, Clone)]
+pub enum Principal {
+    Admin,
+    User(PortalSession),
+}
+
+impl Principal {
+    pub fn is_admin(&self) -> bool {
+        match self {
+            Principal::Admin => true,
+            Principal::User(session) => session.is_admin,
+        }
+    }
+
+    /// The Jellyfin username, when the request came from a portal session.
+    pub fn username(&self) -> Option<&str> {
+        match self {
+            Principal::Admin => None,
+            Principal::User(session) => Some(&session.username),
+        }
+    }
+
+    /// Jellyfin's own user id, recorded alongside a portal-created request.
+    pub fn jellyfin_user_id(&self) -> Option<&str> {
+        match self {
+            Principal::Admin => None,
+            Principal::User(session) => session.jellyfin_user_id.as_deref(),
+        }
+    }
+
+    /// Name recorded on admin decisions (`decided_by`).
+    pub fn display_name(&self) -> String {
+        self.username().unwrap_or("api-token").to_string()
+    }
 }
 
 /// Everything an API handler needs the background loop to do on its
@@ -93,28 +142,87 @@ pub struct CycleRecord {
     pub detail: String,
 }
 
-/// Rejects any request lacking `Authorization: Bearer <config.daemon.api_token>`
-/// once a token is actually configured: a no-op (every request passes)
-/// when it's empty, so an unconfigured install behaves exactly as before.
-/// Exact `/health` is deliberately exempt even with a token configured:
-/// it's commonly polled by external monitoring (e.g. an uptime dashboard)
-/// that has no reason to hold the same credential as the TUI/API client,
-/// and it exposes nothing more sensitive than "is the process alive."
-/// `/health/detail` is *not* exempt: it includes cycle status.
-async fn require_api_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if state.config.daemon.api_token.is_empty() || req.uri().path() == "/health" {
+/// Shared auth for every API route: a valid bearer token (admin), a valid
+/// portal session cookie (Jellyfin user), or, when no token is configured at
+/// all (loopback development), an implicit admin. Exact `/health` stays
+/// public for monitoring.
+///
+/// Sessions are checked after the bearer token so scripts keep working even
+/// when a browser cookie happens to be present, and so the expensive-ish
+/// constant-time token comparison is the only thing an unauthenticated
+/// remote request can make us do.
+async fn require_auth(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
+    if req.uri().path() == "/health" {
         return next.run(req).await;
     }
-    let authorized = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|token| constant_time_eq(token, &state.config.daemon.api_token));
-    if !authorized {
-        return (StatusCode::UNAUTHORIZED, "missing or invalid API token").into_response();
+
+    let bearer_ok = if state.config.daemon.api_token.is_empty() {
+        false
+    } else {
+        req.headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .is_some_and(|token| constant_time_eq(token, &state.config.daemon.api_token))
+    };
+    if bearer_ok {
+        req.extensions_mut().insert(Principal::Admin);
+        return next.run(req).await;
     }
-    next.run(req).await
+
+    if let Some(session) = session_from_headers(&state, req.headers()) {
+        req.extensions_mut().insert(Principal::User(session));
+        return next.run(req).await;
+    }
+
+    if state.config.daemon.api_token.is_empty() {
+        // No auth configured: the existing loopback-only deployment
+        // behavior, where any local process is trusted.
+        req.extensions_mut().insert(Principal::Admin);
+        return next.run(req).await;
+    }
+
+    (
+        StatusCode::UNAUTHORIZED,
+        "missing or invalid API token or session",
+    )
+        .into_response()
+}
+
+/// Reads the portal session cookie (if any) and resolves it against the
+/// in-memory store. Unknown/expired tokens are simply absent.
+pub fn session_from_headers(state: &AppState, headers: &HeaderMap) -> Option<PortalSession> {
+    let token = cookie_value(headers, SESSION_COOKIE)?;
+    state.sessions.get(&token)
+}
+
+/// Minimal `Cookie` header parser: only ever used for one cookie, so a full
+/// cookie crate would be more dependency than this needs. Handles the
+/// standard `a=1; b=2` shape and ignores attributes.
+pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    raw.split(';')
+        .filter_map(|part| part.trim().split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// `Set-Cookie` value for a portal login. `HttpOnly` keeps the token away
+/// from page scripts, `SameSite=Lax` still allows top-level navigation but
+/// blocks cross-site POSTs from riding the session.
+pub fn session_cookie(token: &str, max_age_secs: u64, secure: bool) -> String {
+    format!(
+        "{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}{}",
+        if secure { "; Secure" } else { "" }
+    )
+}
+
+pub fn expired_session_cookie(secure: bool) -> String {
+    format!(
+        "{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        if secure { "; Secure" } else { "" }
+    )
 }
 
 /// Byte-wise `==` short-circuits on the first mismatching byte, making
@@ -137,10 +245,21 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    // Public: liveness, the two web UIs, and Jellyfin login itself (a login
+    // route behind auth would be unreachable by definition).
+    let public = Router::new()
         .route("/health", get(routes::health::health))
+        .route("/", get(routes::web::admin_index))
+        .route("/admin", get(routes::web::admin_index))
+        .route("/request", get(routes::web::request_portal))
+        .route("/request.html", get(routes::web::request_portal))
+        .route("/portal/auth/login", post(routes::portal::login))
+        .route("/portal/auth/logout", post(routes::portal::logout));
+
+    let protected = Router::new()
         .route("/health/detail", get(routes::health::health_detail))
         .route("/media", get(routes::media::list).post(routes::media::add))
+        .route("/library/roots", get(routes::media::library_roots))
         .route(
             "/media/:id",
             get(routes::media::detail).delete(routes::media::delete),
@@ -194,11 +313,26 @@ pub fn router(state: AppState) -> Router {
             "/quality-profiles/:id/weights",
             axum::routing::put(routes::quality_profiles::update_weights),
         )
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            require_api_token,
-        ))
-        .with_state(state)
+        // Portal identity + catalog search (session-authenticated).
+        .route("/portal/auth/me", get(routes::portal::me))
+        .route("/portal/search", get(routes::portal::search_catalog))
+        // User requests: the same endpoints serve the user portal (own
+        // requests) and the admin UI (all requests) off the principal.
+        .route(
+            "/requests",
+            get(routes::requests::list).post(routes::requests::create),
+        )
+        .route("/requests/feed", get(routes::requests::feed))
+        .route("/requests/:id", get(routes::requests::detail))
+        .route("/requests/:id/cancel", post(routes::requests::cancel))
+        .route("/requests/:id/approve", post(routes::requests::approve))
+        .route(
+            "/requests/:id/disapprove",
+            post(routes::requests::disapprove),
+        )
+        .layer(middleware::from_fn_with_state(state.clone(), require_auth));
+
+    public.merge(protected).with_state(state)
 }
 
 #[cfg(test)]
@@ -223,5 +357,38 @@ mod tests {
     #[test]
     fn constant_time_eq_treats_empty_strings_as_equal() {
         assert!(constant_time_eq("", ""));
+    }
+
+    #[test]
+    fn cookie_value_finds_the_named_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            "other=1; breadarr_session=abc123; last=9".parse().unwrap(),
+        );
+        assert_eq!(
+            cookie_value(&headers, SESSION_COOKIE).as_deref(),
+            Some("abc123")
+        );
+        assert_eq!(cookie_value(&headers, "missing"), None);
+    }
+
+    #[test]
+    fn cookie_value_ignores_an_empty_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, "breadarr_session=".parse().unwrap());
+        assert_eq!(cookie_value(&headers, SESSION_COOKIE), None);
+    }
+
+    #[test]
+    fn session_cookie_sets_http_only_and_optional_secure() {
+        let plain = session_cookie("tok", 60, false);
+        assert!(plain.starts_with("breadarr_session=tok;"));
+        assert!(plain.contains("HttpOnly"));
+        assert!(plain.contains("SameSite=Lax"));
+        assert!(plain.contains("Max-Age=60"));
+        assert!(!plain.contains("Secure"));
+        assert!(session_cookie("tok", 60, true).contains("Secure"));
+        assert!(expired_session_cookie(false).contains("Max-Age=0"));
     }
 }
