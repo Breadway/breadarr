@@ -25,6 +25,54 @@ pub struct Config {
     pub notifications: NotificationsConfig,
     #[serde(default)]
     pub transcode: TranscodeConfig,
+    #[serde(default)]
+    pub web: WebConfig,
+}
+
+/// Web UI / user request portal settings. The portal itself is always
+/// served; `enabled` gates the Jellyfin-backed sign-in and request intake
+/// so a deployment that only wants the admin UI can turn it off.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WebConfig {
+    #[serde(default = "default_web_enabled")]
+    pub enabled: bool,
+    /// Jellyfin usernames (matched case-insensitively) treated as breadarr
+    /// admins in addition to anyone Jellyfin itself reports as an
+    /// administrator. Empty means "only Jellyfin admins can approve".
+    #[serde(default)]
+    pub admin_users: Vec<String>,
+    /// How long a portal login stays valid before the user has to sign in
+    /// again. Sessions are held in memory, so a daemon restart also ends
+    /// every login regardless of this value.
+    #[serde(default = "default_session_ttl_hours")]
+    pub session_ttl_hours: u64,
+    /// Adds the `Secure` attribute to the session cookie: turn this on when
+    /// the portal is reached over HTTPS (for example behind Caddy), leave it
+    /// off for plain-HTTP loopback/LAN access, where a Secure cookie would
+    /// never be sent back and login would silently not stick.
+    #[serde(default)]
+    pub secure_cookies: bool,
+}
+
+impl Default for WebConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_web_enabled(),
+            admin_users: Vec::new(),
+            session_ttl_hours: default_session_ttl_hours(),
+            secure_cookies: false,
+        }
+    }
+}
+
+fn default_web_enabled() -> bool {
+    // Opt-in: an upgrade must not start accepting Jellyfin credentials (or
+    // exposing a user portal) without the operator asking for it.
+    false
+}
+
+fn default_session_ttl_hours() -> u64 {
+    72
 }
 
 /// Where the TUI's "add" flow places new series/movies by default. Sonarr/
@@ -660,6 +708,10 @@ impl Config {
         anyhow::ensure!(
             (0.0..=1.0).contains(&self.transcode.skip_below_ceiling_ratio),
             "transcode.skip_below_ceiling_ratio must be between 0.0 and 1.0"
+        );
+        anyhow::ensure!(
+            self.web.session_ttl_hours >= 1,
+            "web.session_ttl_hours must be at least 1"
         );
         anyhow::ensure!(
             self.transcode.parallelism_min >= 1,

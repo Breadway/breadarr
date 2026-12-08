@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0c0c" />
+  <title>breadarr requests</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Varela+Round&display=swap" rel="stylesheet" />
+  <style>
+    /* Bread Design System: fixed BOS dark base + wallpaper-derived accents
+       (bread-theme defaults here) + computed ink tokens. */
+    :root {
+      color-scheme: dark;
+      --bg: #0c0c0c;
+      --fg: #e8e8e8;
+      --surface: #1a1a1a;
+      --overlay: #d8d8d8;
+      --red: #b98749;
+      --green: #cd9450;
+      --yellow: #e3a85c;
+      --blue: #eab672;
+      --pink: #f6c477;
+      --teal: #eabe82;
+      --accent: var(--blue);
+      --on-bg: #f5f5f5;
+      --on-surface: #f5f5f5;
+      --on-accent: #11111b;
+
+      --status-ok: #63b780;
+      --status-warn: #e3bd55;
+      --status-err: #e01b24;
+      --status-err-hover: #c01c28;
+      --tag-tv: #6f9fe2;
+      --tag-movie: #c48fe8;
+      --jellyfin-purple: #aa5cc3;
+
+      --surface-elevated: #222222;
+      --surface-sunk: #121212;
+      --border: rgba(216, 216, 216, 0.11);
+      --border-strong: rgba(216, 216, 216, 0.22);
+      --muted: rgba(232, 232, 232, 0.64);
+      --faint: rgba(232, 232, 232, 0.40);
+      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+
+      --font-family: 'Varela Round', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --font-size-base: 14px;
+      --font-size-secondary: 12px;
+      --space-xs: 4px;
+      --space-sm: 8px;
+      --space-md: 12px;
+      --space-lg: 16px;
+      --space-xl: 20px;
+      --radius-primary: 8px;
+      --radius-secondary: 6px;
+      --radius-tertiary: 4px;
+      --radius-pill: 999px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg);
+      color: var(--on-bg);
+      font-family: var(--font-family);
+      font-size: var(--font-size-base);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, .btn, .chip, .portal-tab {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(245, 245, 245, 0.22); border-radius: var(--radius-pill); }
+
+    button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+    .mono { font-family: var(--font-mono); }
+    .dim { color: var(--muted); font-size: var(--font-size-secondary); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background-color: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border); border-radius: var(--radius-primary);
+      padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
+      cursor: pointer; white-space: nowrap; text-decoration: none;
+      transition: background-color 0.12s ease, filter 0.12s ease;
+    }
+    .btn:hover { background-color: rgba(245, 245, 245, 0.11); }
+    .btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
+    .btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+    .btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
+    .btn.destructive-action { background-color: var(--status-err); color: #ffffff; border-color: transparent; font-weight: 700; }
+    .btn.destructive-action:hover { background-color: var(--status-err-hover); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .input {
+      background-color: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
+      padding: var(--space-md) var(--space-lg); font-size: var(--font-size-base);
+      outline: none; width: 100%; transition: border-color 0.12s ease;
+    }
+    .input.compact { padding: var(--space-sm) var(--space-md); }
+    .input:focus { border-color: var(--accent); }
+    .input::placeholder { color: var(--faint); }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: var(--radius-pill); padding: var(--space-xs) var(--space-md);
+      font-size: var(--font-size-secondary); background-color: var(--surface);
+      color: var(--on-surface); border: 1px solid var(--border); cursor: pointer;
+    }
+    .chip:hover { background-color: rgba(245, 245, 245, 0.09); }
+    .chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+
+    .pill-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--radius-pill); padding: 2px 10px;
+      font-size: var(--font-size-secondary); font-weight: 700; white-space: nowrap;
+    }
+    .pill-ok { background: color-mix(in srgb, var(--status-ok) 16%, transparent); color: var(--status-ok); }
+    .pill-warn { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
+    .pill-err { background: color-mix(in srgb, var(--status-err) 20%, transparent); color: #ff6b72; }
+    .pill-muted { background: rgba(232, 232, 232, 0.08); color: var(--muted); }
+    .pill-tv { background: color-mix(in srgb, var(--tag-tv) 18%, transparent); color: var(--tag-tv); }
+    .pill-movie { background: color-mix(in srgb, var(--tag-movie) 18%, transparent); color: var(--tag-movie); }
+    .pill-accent { background: var(--accent-soft); color: var(--accent); }
+    .pill-jellyfin { background: color-mix(in srgb, var(--jellyfin-purple) 20%, transparent); color: #d59be8; }
+
+    .card { background-color: var(--surface); border-radius: var(--radius-primary); padding: var(--space-lg); border: 1px solid var(--border); }
+
+    .auth-screen {
+      min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: var(--space-xl); gap: var(--space-lg);
+    }
+    .auth-card {
+      width: min(440px, 100%); background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-primary); padding: var(--space-xl);
+      display: flex; flex-direction: column; gap: var(--space-lg);
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.55);
+    }
+    .brand-row { display: flex; align-items: center; gap: var(--space-md); }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: var(--radius-primary);
+      background: var(--accent); color: var(--on-accent);
+      display: grid; place-items: center; font-weight: 700; font-size: 18px; flex-shrink: 0;
+    }
+    .form-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+
+    .portal-header {
+      position: sticky; top: 0; z-index: 20;
+      background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+      backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+      padding: var(--space-md) var(--space-xl);
+    }
+    .portal-header-inner {
+      max-width: 1180px; margin: 0 auto; display: flex; align-items: center;
+      justify-content: space-between; gap: var(--space-lg); flex-wrap: wrap;
+    }
+    .portal-nav { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+    .portal-tab {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: var(--space-sm) var(--space-md); border-radius: var(--radius-secondary);
+      border: none; background: transparent; color: var(--on-surface); cursor: pointer;
+    }
+    .portal-tab:hover { background: rgba(245, 245, 245, 0.08); }
+    .portal-tab.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+    .portal-main {
+      max-width: 1180px; width: 100%; margin: 0 auto; padding: var(--space-xl);
+      display: flex; flex-direction: column; gap: var(--space-lg);
+    }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-md); }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-primary); padding: var(--space-md) var(--space-lg); display: flex; flex-direction: column; gap: var(--space-xs); }
+    .stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
+    .stat-value { font-size: 22px; font-weight: 700; }
+
+    .discover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--space-md); }
+    .media-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-primary);
+      padding: var(--space-lg); display: flex; flex-direction: column;
+      justify-content: space-between; gap: var(--space-md);
+    }
+
+    .request-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-primary); padding: var(--space-lg);
+      display: flex; flex-direction: column; gap: var(--space-md);
+    }
+
+    .progress-track { width: 100%; height: 8px; background: var(--surface-sunk); border-radius: var(--radius-pill); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: var(--radius-pill); transition: width 0.35s ease; }
+
+    .quality-strip {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: var(--space-sm) var(--space-md); background: var(--surface-sunk);
+      border: 1px solid var(--border); border-radius: var(--radius-secondary);
+    }
+
+    .theme-swatches { display: flex; align-items: center; gap: 6px; }
+    .theme-swatch { width: 18px; height: 18px; border-radius: var(--radius-pill); border: 2px solid transparent; cursor: pointer; }
+    .theme-swatch.active { border-color: var(--fg); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center;
+      padding: var(--space-xl); z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); color: var(--on-surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-primary);
+      width: min(480px, 100%); overflow: hidden; box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
+    }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border); }
+    .modal-body { padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); }
+
+    .toast {
+      position: fixed; bottom: var(--space-lg); right: var(--space-lg);
+      background: var(--surface-elevated); border: 1px solid var(--accent); color: var(--on-surface);
+      padding: var(--space-md) var(--space-lg); border-radius: var(--radius-primary);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); z-index: 90; display: none; max-width: 420px;
+    }
+    .toast.show { display: block; }
+    .toast.error { border-color: var(--status-err); }
+
+    .empty-state { text-align: center; padding: var(--space-xl); }
+
+    /* Phone layout: the portal is mostly stacked cards already, so this
+       mainly tightens spacing, grows touch targets, and turns modals into
+       bottom sheets. */
+    @media (max-width: 900px) {
+      .portal-header { padding: var(--space-sm) var(--space-md); }
+      .portal-header-inner { gap: var(--space-sm); }
+      .portal-main { padding: var(--space-md); }
+      .portal-tab { min-height: 38px; }
+    }
+
+    @media (max-width: 640px) {
+      .auth-screen { padding: var(--space-md); }
+      .auth-card { padding: var(--space-lg); }
+      .portal-main {
+        padding: var(--space-md);
+        padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
+        gap: var(--space-md);
+      }
+      /* One scrollable nav row instead of a three-line wrap: the header
+         was eating a fifth of a small phone's height. */
+      .portal-nav {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .portal-nav::-webkit-scrollbar { display: none; }
+      .portal-tab { flex: 0 0 auto; white-space: nowrap; }
+      /* Bigger hit area without growing the visible colour dot. */
+      .theme-swatch {
+        width: 34px; height: 34px;
+        background-clip: content-box;
+        padding: 6px;
+        box-sizing: border-box;
+      }
+      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+      .discover-grid { grid-template-columns: 1fr; }
+      .request-card, .media-card { padding: var(--space-md); }
+      .btn { min-height: 40px; }
+      .btn.secondary { min-height: 34px; }
+      .chip { min-height: 34px; }
+      .modal-backdrop { padding: 0; align-items: flex-end; }
+      .modal { width: 100%; max-height: 92vh; border-radius: var(--radius-primary) var(--radius-primary) 0 0; }
+      .modal-body { padding: var(--space-md); }
+      .toast { left: var(--space-md); right: var(--space-md); bottom: var(--space-md); max-width: none; }
+      /* 16px stops iOS Safari from zooming the page on focus. */
+      .input { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <div style="padding:20px; font-family: sans-serif;">
+      The breadarr request portal needs JavaScript enabled.
+    </div>
+  </noscript>
+  <div id="root"><div class="auth-screen"><div class="auth-card"><span class="dim">Loading...</span></div></div></div>
+
+  <div class="modal-backdrop" id="request-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <div style="font-weight:700; font-size:16px;" id="req-modal-title">Request</div>
+          <div class="dim" id="req-modal-sub"></div>
+        </div>
+        <button class="btn secondary" onclick="closeRequestModal()">Esc</button>
+      </div>
+      <div class="modal-body" id="req-modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    'use strict';
+
+    const PALETTES = {
+      bread: { label: 'bread', accent: '#eab672' },
+      tokyo: { label: 'tokyo', accent: '#7aa2f7' },
+      teal: { label: 'bos-teal', accent: '#2fa3a8' },
+      sage: { label: 'sage', accent: '#8ec07c' }
+    };
+    let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
+    // applyPalette runs once at load, before `state`/`render` exist: any
+    // re-render it triggers has to wait until the UI is actually booted.
+    let uiReady = false;
+
+    function hexLuminance(hex) {
+      const h = hex.replace('#', '');
+      const lin = (i) => {
+        const c = parseInt(h.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
+    }
+
+    function applyPalette(key) {
+      const p = PALETTES[key] || PALETTES.bread;
+      currentPalette = key in PALETTES ? key : 'bread';
+      localStorage.setItem('breadarr_palette', currentPalette);
+      const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
+      document.documentElement.style.setProperty('--accent', p.accent);
+      document.documentElement.style.setProperty('--on-accent', onAcc);
+      if (uiReady) render();
+    }
+    applyPalette(currentPalette);
+
+    function escHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function fmtBytes(n) {
+      if (n == null || !isFinite(n)) return '?';
+      if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
+      if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+      if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
+      return n + ' B';
+    }
+
+    function fmtSpeed(bps) {
+      if (!bps) return '0 B/s';
+      if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+      if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+      return bps + ' B/s';
+    }
+
+    function fmtEta(secs) {
+      if (secs == null) return '?';
+      if (secs >= 3600) return Math.floor(secs / 3600) + 'h ' + Math.floor((secs % 3600) / 60) + 'm';
+      if (secs >= 60) return Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
+      return secs + 's';
+    }
+
+    function fmtDate(s) {
+      if (!s) return '';
+      return String(s).replace('T', ' ').replace('Z', ' UTC');
+    }
+
+    let toastTimer = null;
+    function toast(msg, isError) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isError ? ' error' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 4500);
+    }
+
+    // ---------------------------------------------------------------------
+    // API: same-origin, cookie-authenticated. A 401 always means "show the
+    // login screen", never a silent empty page.
+    // ---------------------------------------------------------------------
+    async function api(path, options = {}) {
+      const opts = Object.assign({ credentials: 'same-origin' }, options);
+      if (opts.body && typeof opts.body !== 'string') {
+        opts.body = JSON.stringify(opts.body);
+        opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+      }
+      let res;
+      try {
+        res = await fetch(path, opts);
+      } catch (_) {
+        throw new Error("Can't reach the server - check your connection.");
+      }
+      if (res.status === 401 && !path.startsWith('/portal/auth/login')) {
+        state.signedIn = false;
+        throw new Error('Please sign in again.');
+      }
+      if (!res.ok) {
+        const text = (await res.text()).trim();
+        let msg = text || ('HTTP ' + res.status);
+        try { const j = JSON.parse(text); msg = j.error || j.message || msg; } catch (_) {}
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      const ct = res.headers.get('content-type') || '';
+      return ct.includes('application/json') ? res.json() : res.text();
+    }
+
+    const state = {
+      signedIn: false,
+      currentUser: null,
+      portalTab: 'requests',
+      statusFilter: 'all',
+      searchQuery: '',
+      searchResults: [],
+      searchLoading: false,
+      myRequests: [],
+      feedRequests: [],
+      lastError: '',
+      actionError: '',
+      modalOpener: null,
+      requestTarget: null,
+      requestScopeMode: 'all',
+      requestSeason: 1
+    };
+
+    let pollTimer = null;
+
+    async function bootstrap() {
+      try {
+        state.currentUser = await api('/portal/auth/me');
+        state.signedIn = true;
+      } catch (_) {
+        state.signedIn = false;
+      }
+      try {
+        render();
+        if (state.signedIn) {
+          await refreshRequests();
+          schedulePoll();
+        }
+      } catch (e) {
+        // Never leave the initial "Loading..." placeholder up forever on a
+        // script error: show what broke with a way out.
+        document.getElementById('root').innerHTML =
+          '<div class="auth-screen"><div class="auth-card">' +
+          '<div style="font-weight:700;">The portal hit an error while starting</div>' +
+          '<div class="pill-badge pill-err" style="white-space:normal;">' + escHtml(e.message) + '</div>' +
+          '<button class="btn suggested-action" onclick="location.reload()">Reload</button>' +
+          '</div></div>';
+      }
+    }
+
+    function schedulePoll() {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        if (!state.signedIn || document.hidden) return;
+        // A poll must never clobber in-progress typing: the discover search
+        // and the request modal are the two places that would lose focus.
+        if (state.portalTab === 'discover') return;
+        if (document.querySelector('.modal-backdrop.open')) return;
+        try {
+          await refreshRequests();
+        } catch (_) { /* transient: next tick retries */ }
+      }, 5000);
+    }
+
+    async function refreshRequests() {
+      try {
+        const all = (await api('/requests')) || [];
+        // Admins get every request from /requests; "My Requests" is still
+        // the signed-in user's own list, not everyone's.
+        state.myRequests = state.currentUser
+          ? all.filter(r => r.username === state.currentUser.username)
+          : all;
+        state.feedRequests = (await api('/requests/feed')) || [];
+        state.lastError = '';
+      } catch (e) {
+        state.lastError = e.message;
+      }
+      render();
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('login-user').value.trim();
+      const password = document.getElementById('login-pass').value;
+      if (!username) { toast('Enter your Jellyfin username', true); return; }
+      try {
+        const resp = await api('/portal/auth/login', { method: 'POST', body: { username, password } });
+        state.currentUser = resp.user;
+        state.signedIn = true;
+        toast('Signed in via Jellyfin as @' + resp.user.username);
+        render();
+        await refreshRequests();
+        schedulePoll();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    }
+
+    async function doLogout() {
+      clearInterval(pollTimer);
+      try { await api('/portal/auth/logout', { method: 'POST' }); } catch (_) {}
+      state.signedIn = false;
+      state.currentUser = null;
+      state.myRequests = [];
+      state.feedRequests = [];
+      render();
+    }
+
+    // ---------------------------------------------------------------------
+    // Rendering
+    // ---------------------------------------------------------------------
+    function themeSwatches() {
+      return Object.entries(PALETTES).map(([k, p]) =>
+        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}"></button>`
+      ).join('');
+    }
+
+    function renderLogin() {
+      return `
+        <div class="auth-screen">
+          <div class="auth-card">
+            <div class="brand-row">
+              <div class="brand-mark">B</div>
+              <div>
+                <div style="font-size:19px; font-weight:700;">breadarr requests</div>
+                <div class="dim">Sign in with your Jellyfin account</div>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="dim">Jellyfin Username</label>
+              <input id="login-user" class="input" placeholder="e.g. maya"
+                onkeydown="if(event.key==='Enter') doLogin()" autofocus />
+            </div>
+            <div class="form-field">
+              <label class="dim">Password</label>
+              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password"
+                onkeydown="if(event.key==='Enter') doLogin()" />
+            </div>
+            <button class="btn suggested-action" style="width:100%; padding:10px 16px;" onclick="doLogin()">Sign in with Jellyfin</button>
+            <div class="dim" style="text-align:center;">
+              Credentials are checked directly by your Jellyfin server and never stored by breadarr.
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:var(--space-md);">
+            <span class="dim">bread-theme accent:</span>
+            <div class="theme-swatches">${themeSwatches()}</div>
+            <a class="btn secondary" href="/">Admin</a>
+          </div>
+        </div>
+      `;
+    }
+
+    function statusBadge(r) {
+      switch (r.status) {
+        case 'pending': return '<span class="pill-badge pill-warn">Pending Approval</span>';
+        case 'approved': return '<span class="pill-badge pill-accent">Approved &middot; Searching</span>';
+        case 'downloading': return '<span class="pill-badge pill-accent">Downloading</span>';
+        case 'available': return '<span class="pill-badge pill-ok">Available on Jellyfin</span>';
+        case 'disapproved': return '<span class="pill-badge pill-err">Disapproved</span>';
+        case 'cancelled': return '<span class="pill-badge pill-muted">Cancelled</span>';
+        default: return `<span class="pill-badge pill-muted">${escHtml(r.status)}</span>`;
+      }
+    }
+
+    function qualityStrip(q) {
+      if (!q) return '';
+      const pills = [];
+      if (q.resolution) pills.push(`<span class="pill-badge pill-accent mono">${escHtml(q.resolution)}</span>`);
+      if (q.source) pills.push(`<span class="pill-badge pill-muted mono">${escHtml(q.source)}</span>`);
+      if (q.video_codec) pills.push(`<span class="pill-badge pill-muted mono">${escHtml(q.video_codec)}${q.bit_depth ? ' ' + q.bit_depth + '-bit' : ''}</span>`);
+      if (q.container) pills.push(`<span class="pill-badge pill-muted mono">${escHtml(q.container)}</span>`);
+      if (q.audio_langs) pills.push(`<span class="pill-badge pill-muted mono">audio: ${escHtml(q.audio_langs)}</span>`);
+      if (q.subtitle_langs) pills.push(`<span class="pill-badge pill-muted mono">subs: ${escHtml(q.subtitle_langs)}</span>`);
+      if (q.size_bytes) pills.push(`<span class="pill-badge pill-ok mono">${fmtBytes(q.size_bytes)}</span>`);
+      if (!pills.length) return '';
+      return `<div class="quality-strip"><span class="dim" style="font-weight:700; margin-right:4px;">Quality:</span>${pills.join('')}</div>`;
+    }
+
+    function downloadBlock(r) {
+      const d = r.download;
+      if (!d) return '';
+      const active = r.status === 'downloading' || r.status === 'approved';
+      if (!active) return '';
+      const pct = Math.round((d.progress || 0) * 100);
+      // A failed grab is not a 0% download: say what happened instead of
+      // drawing an empty progress bar with "0 B/s, ETA ?".
+      if (d.state === 'failed') {
+        return `<div class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</div>`;
+      }
+      // Nothing is transferring yet (queued/searching): no meter to show.
+      if (pct <= 0 && !d.download_speed_bps) {
+        return `<div class="dim mono">${escHtml(d.state)}</div>`;
+      }
+      return `
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <span class="dim mono">${escHtml(d.state)}</span>
+            <div class="mono" style="font-size:12px; display:flex; gap:12px; flex-wrap:wrap;">
+              ${d.size_bytes ? `<span>${fmtBytes(d.downloaded_bytes)} / ${fmtBytes(d.size_bytes)} (${pct}%)</span>` : `<span>${pct}%</span>`}
+              <span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span>
+              <span>ETA: ${fmtEta(d.eta_secs)}</span>
+              ${d.seeders != null ? `<span class="dim">${d.seeders} seeders</span>` : ''}
+            </div>
+          </div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+        </div>
+      `;
+    }
+
+    function requestCard(r, personal) {
+      const isTv = r.kind === 'series';
+      const canCancel = personal && r.status === 'pending' && state.currentUser &&
+        r.username === state.currentUser.username;
+      const canModerate = state.currentUser && state.currentUser.is_admin && r.status === 'pending';
+      return `
+        <div class="request-card">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:var(--space-md); flex-wrap:wrap;">
+            <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
+              <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+                <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
+                <span style="font-size:16px; font-weight:700;">${escHtml(r.title)}</span>
+                <span class="dim">(${r.year || '?'})</span>
+                ${statusBadge(r)}
+              </div>
+              <div class="dim">
+                ${!personal ? `Requested by <span class="mono">@${escHtml(r.username)}</span> &middot; ` : ''}
+                Scope: <span class="mono">${escHtml(r.scope)}</span> &middot; ${fmtDate(r.created_at)}
+                ${r.note ? ' &middot; Note: &quot;' + escHtml(r.note) + '&quot;' : ''}
+              </div>
+            </div>
+            <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">
+              ${canCancel ? `<button class="btn secondary" onclick="cancelRequest(${r.id})">Cancel Request</button>` : ''}
+              ${canModerate ? `<button class="btn suggested-action secondary" onclick="approveRequest(${r.id})">Approve</button>
+                               <button class="btn destructive-action secondary" onclick="disapproveRequest(${r.id})">Disapprove</button>` : ''}
+            </div>
+          </div>
+          ${downloadBlock(r)}
+          ${qualityStrip(r.quality)}
+          ${r.release_raw_title ? `<div class="dim mono" style="word-break:break-all;">Grabbed: ${escHtml(r.release_raw_title)}${r.release_score != null ? ' &middot; score ' + Number(r.release_score).toFixed(1) : ''}</div>` : ''}
+          ${r.admin_note ? `<div class="dim" style="${r.status === 'disapproved' ? 'color:#ff8b92;' : ''}">${r.status === 'disapproved' ? 'Reason: ' : 'Status note: '}${escHtml(r.admin_note)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderRequestList(list, personal) {
+      const filters = [
+        ['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'],
+        ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Disapproved']
+      ];
+      const count = (s) => list.filter(r => r.status === s).length;
+      const shown = list.filter(r => state.statusFilter === 'all' || r.status === state.statusFilter);
+      const cards = shown.map(r => requestCard(r, personal)).join('') || `
+        <div class="card empty-state">
+          <div style="font-weight:700; margin-bottom:6px;">No requests here yet</div>
+          <div class="dim" style="margin-bottom:var(--space-md);">Search for a show or movie to submit a request.</div>
+          <button class="btn suggested-action" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
+        </div>`;
+      return `
+        <div class="stats-grid">
+          <div class="stat-card"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></div>
+          <div class="stat-card"><span class="stat-label">Approved / Downloading</span><span class="stat-value" style="color:var(--accent);">${count('approved') + count('downloading')}</span></div>
+          <div class="stat-card"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></div>
+          <div class="stat-card"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); flex-wrap:wrap;">
+          <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
+            ${filters.map(([k, label]) => `<button class="chip ${state.statusFilter === k ? 'active' : ''}" onclick="state.statusFilter='${k}'; render();">${label}</button>`).join('')}
+          </div>
+          <button class="btn suggested-action" onclick="state.portalTab='discover'; render();">+ Request Show / Movie</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:var(--space-md);">${cards}</div>
+      `;
+    }
+
+    function renderDiscover() {
+      const cards = state.searchResults.map(item => {
+        const isTv = item.kind === 'series';
+        let action = '';
+        if (item.in_library) {
+          action = '<span class="pill-badge pill-ok">In library</span>';
+        } else if (item.request_status && ['pending', 'approved', 'downloading', 'available'].includes(item.request_status)) {
+          action = `<span class="pill-badge pill-accent">${escHtml(item.request_status)}</span>`;
+        } else {
+          action = `<button class="btn suggested-action" onclick="openRequestModalByKey('${escHtml(item.kind)}','${escHtml(item.external_id)}')">Request</button>`;
+        }
+        return `
+          <div class="media-card">
+            <div style="display:flex; flex-direction:column; gap:var(--space-sm);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm);">
+                <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
+                <span class="dim mono">${item.year || ''}</span>
+              </div>
+              <div style="font-size:17px; font-weight:700;">${escHtml(item.title)}</div>
+              <div class="dim mono">${escHtml(item.kind)} #${escHtml(item.external_id)}</div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm); padding-top:var(--space-sm); border-top:1px solid var(--border);">
+              <span class="dim">${isTv ? 'TVDB' : 'TMDB'} catalog</span>
+              ${action}
+            </div>
+          </div>
+        `;
+      }).join('') || `<div class="card"><span class="dim">${state.searchQuery ? 'No results.' : 'Search for something to request.'}</span></div>`;
+
+      return `
+        <div class="card">
+          <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
+            <input id="discover-search" class="input" style="flex:1; min-width:240px;"
+              placeholder="Search TV shows, anime, and movies to request..."
+              value="${escHtml(state.searchQuery)}"
+              oninput="onSearchInput(this.value)"
+              onkeydown="if(event.key==='Enter') runSearch()" />
+            <button class="btn" onclick="runSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
+          </div>
+          <div class="dim" style="margin-top:var(--space-sm);">
+            Searches TVDB and TMDB together and marks titles already in your library or already requested.
+          </div>
+        </div>
+        <div class="discover-grid">${cards}</div>
+      `;
+    }
+
+    function renderPortal() {
+      const user = state.currentUser || { username: '?', is_admin: false };
+      let content = '';
+      if (state.portalTab === 'discover') content = renderDiscover();
+      else if (state.portalTab === 'requests') content = renderRequestList(state.myRequests, true);
+      else content = renderRequestList(state.feedRequests, false);
+
+      return `
+        <header class="portal-header">
+          <div class="portal-header-inner">
+            <div style="display:flex; align-items:center; gap:var(--space-lg); flex-wrap:wrap;">
+              <div class="brand-row">
+                <div class="brand-mark" style="width:32px;height:32px;font-size:15px;">B</div>
+                <div>
+                  <div style="font-weight:700; font-size:16px;">breadarr requests</div>
+                  <div class="dim mono" style="margin-top:-2px;">Jellyfin Media Portal</div>
+                </div>
+              </div>
+              <nav class="portal-nav">
+                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" onclick="state.portalTab='requests'; render();">My Requests</button>
+                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
+                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" onclick="state.portalTab='shared'; render();">Household Feed</button>
+              </nav>
+            </div>
+            <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
+              <div class="theme-swatches">${themeSwatches()}</div>
+              <span class="pill-badge pill-jellyfin">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
+              <a class="btn secondary" href="/">Admin</a>
+              <button class="btn secondary" onclick="doLogout()">Sign out</button>
+            </div>
+          </div>
+        </header>
+        <main class="portal-main">
+          ${state.lastError ? `<div class="pill-badge pill-err" style="width:100%; padding:8px 12px;">${escHtml(state.lastError)}</div>` : ''}
+          ${state.actionError ? `
+            <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
+              <span>${escHtml(state.actionError)}</span>
+              <button class="btn secondary" onclick="state.actionError=''; render();">Dismiss</button>
+            </div>` : ''}
+          ${content}
+        </main>
+      `;
+    }
+
+    function render() {
+      document.getElementById('root').innerHTML = state.signedIn ? renderPortal() : renderLogin();
+    }
+
+    // ---------------------------------------------------------------------
+    // Actions
+    // ---------------------------------------------------------------------
+    async function cancelRequest(id) {
+      if (!confirm('Cancel this request?')) return;
+      try {
+        await api('/requests/' + id + '/cancel', { method: 'POST' });
+        state.actionError = '';
+        toast('Request cancelled');
+        await refreshRequests();
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+    }
+
+    async function approveRequest(id) {
+      try {
+        await api('/requests/' + id + '/approve', { method: 'POST' });
+        state.actionError = '';
+        toast('Approved: added to the library and search dispatched');
+        await refreshRequests();
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+    }
+
+    async function disapproveRequest(id) {
+      const reason = prompt('Reason (shown to the requester, optional):') || '';
+      try {
+        await api('/requests/' + id + '/disapprove', { method: 'POST', body: { reason } });
+        state.actionError = '';
+        toast('Request disapproved');
+        await refreshRequests();
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+    }
+
+    let searchDebounce = null;
+    function onSearchInput(value) {
+      state.searchQuery = value;
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(runSearch, 450);
+    }
+
+    async function runSearch() {
+      const q = state.searchQuery.trim();
+      if (!q) { state.searchResults = []; render(); return; }
+      state.searchLoading = true;
+      render();
+      try {
+        state.searchResults = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        state.actionError = '';
+      } catch (e) {
+        state.searchResults = [];
+        state.actionError = e.message;
+        toast(e.message, true);
+      }
+      state.searchLoading = false;
+      render();
+      const input = document.getElementById('discover-search');
+      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
+
+    function openRequestModalByKey(kind, externalId) {
+      const item = state.searchResults.find(r => r.kind === kind && r.external_id === externalId);
+      if (item) openRequestModal(item.kind, item.external_id, item.title, item.year);
+    }
+
+    function openRequestModal(kind, externalId, title, year) {
+      state.modalOpener = document.activeElement;
+      state.requestTarget = { kind, external_id: externalId, title, year };
+      state.requestScopeMode = 'all';
+      state.requestSeason = 1;
+      document.getElementById('req-modal-title').textContent = 'Request: ' + title + (year ? ' (' + year + ')' : '');
+      document.getElementById('req-modal-sub').textContent = 'Requesting as @' + (state.currentUser ? state.currentUser.username : '?') + ' (Jellyfin)';
+      renderRequestModalBody();
+      document.getElementById('request-modal').classList.add('open');
+      // Move focus into the sheet: otherwise Tab walks the page behind it.
+      setTimeout(() => {
+        const first = document.querySelector('#request-modal input, #request-modal select, #request-modal button');
+        if (first) first.focus();
+      }, 0);
+    }
+
+    function renderRequestModalBody() {
+      const t = state.requestTarget;
+      if (!t) return;
+      const seasonPicker = t.kind === 'series' ? `
+        <div class="form-field">
+          <label class="dim">What to request</label>
+          <select class="input compact" onchange="state.requestScopeMode=this.value; renderRequestModalBody();">
+            <option value="all" ${state.requestScopeMode === 'all' ? 'selected' : ''}>All seasons</option>
+            <option value="season" ${state.requestScopeMode === 'season' ? 'selected' : ''}>One specific season</option>
+          </select>
+        </div>
+        ${state.requestScopeMode === 'season' ? `
+          <div class="form-field">
+            <label class="dim">Season number</label>
+            <input class="input compact" type="number" min="1" value="${state.requestSeason}"
+              oninput="state.requestSeason=parseInt(this.value,10)||1" />
+          </div>` : ''}
+      ` : '';
+      document.getElementById('req-modal-body').innerHTML = `
+        ${seasonPicker}
+        <div class="form-field">
+          <label class="dim">Optional note for the admin</label>
+          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." />
+        </div>
+        <div class="dim">
+          Once approved, breadarr grabs the best-scoring release automatically. This page shows approval state, live download speed, and the quality that was grabbed.
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:var(--space-sm); margin-top:var(--space-xs);">
+          <button class="btn" onclick="closeRequestModal()">Cancel</button>
+          <button class="btn suggested-action" onclick="submitRequest()">Submit Request</button>
+        </div>
+      `;
+    }
+
+    function closeRequestModal() {
+      const modal = document.getElementById('request-modal');
+      if (!modal.classList.contains('open')) return;
+      modal.classList.remove('open');
+      state.requestTarget = null;
+      if (state.modalOpener && state.modalOpener.focus) {
+        state.modalOpener.focus();
+      }
+      state.modalOpener = null;
+    }
+
+    async function submitRequest() {
+      const t = state.requestTarget;
+      if (!t) return;
+      const note = document.getElementById('req-note');
+      const season = t.kind === 'series' && state.requestScopeMode === 'season' ? state.requestSeason : null;
+      const body = {
+        kind: t.kind,
+        external_id: String(t.external_id),
+        title: t.title,
+        year: t.year,
+        scope: t.kind === 'movie' ? 'Movie' : (season ? 'Season ' + season : 'All seasons'),
+        season_number: season,
+        note: note ? note.value.trim() : ''
+      };
+      try {
+        await api('/requests', { method: 'POST', body });
+        closeRequestModal();
+        toast('Request submitted for admin approval');
+        state.portalTab = 'requests';
+        state.statusFilter = 'all';
+        await refreshRequests();
+        runSearch();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const modal = document.querySelector('.modal-backdrop.open .modal');
+      if (e.key === 'Escape') {
+        closeRequestModal();
+        return;
+      }
+      // Keep Tab inside an open sheet.
+      if (e.key === 'Tab' && modal) {
+        const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href]'))
+          .filter(el => !el.disabled && el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    uiReady = true;
+    bootstrap();
+  </script>
+</body>
+</html>

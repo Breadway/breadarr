@@ -3,7 +3,7 @@ pub mod routes;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -11,10 +11,15 @@ use axum::Router;
 use rusqlite::Connection;
 use tokio::sync::Mutex;
 
+use crate::jellyfin::JellyfinClient;
 use crate::metadata::tmdb::TmdbClient;
 use crate::metadata::tvdb::TvdbClient;
 use crate::qbit::QbitClient;
 use crate::scheduler::SearchCycleStats;
+use crate::session::{LoginThrottle, PortalSession, SessionStore};
+
+/// Name of the cookie carrying the portal session token.
+pub const SESSION_COOKIE: &str = "breadarr_session";
 
 /// A `tokio::sync::Mutex`, not `std::sync::Mutex`: several handlers (e.g.
 /// review-queue approval) interleave synchronous DB calls with `.await`ed
@@ -27,6 +32,12 @@ pub struct AppState {
     pub tmdb: Option<Arc<TmdbClient>>,
     pub qbit: Option<Arc<QbitClient>>,
     pub qbit_category: String,
+    pub jellyfin: Option<Arc<JellyfinClient>>,
+    /// Jellyfin-backed web portal logins, held in memory (see
+    /// `crate::session`).
+    pub sessions: Arc<SessionStore>,
+    /// Failed-login backoff shared by every portal login attempt.
+    pub login_throttle: Arc<LoginThrottle>,
     pub cycle_status: Arc<std::sync::Mutex<CycleStatus>>,
     pub config: breadarr_shared::Config,
     /// `None` when the background loop isn't running (qbit not
@@ -38,6 +49,46 @@ pub struct AppState {
     /// through the loop's own already-running instance also means these
     /// reuse its already-loaded title-matcher/sources for free.
     pub background_tx: Option<tokio::sync::mpsc::Sender<BackgroundRequest>>,
+}
+
+/// Who an authenticated request acts as. A bearer API token (the TUI, the
+/// MCP server, scripts) is a full admin principal with no personal
+/// identity; a portal session carries the Jellyfin user and whatever
+/// admin rights Jellyfin/config granted them.
+#[derive(Debug, Clone)]
+pub enum Principal {
+    Admin,
+    User(PortalSession),
+}
+
+impl Principal {
+    pub fn is_admin(&self) -> bool {
+        match self {
+            Principal::Admin => true,
+            Principal::User(session) => session.is_admin,
+        }
+    }
+
+    /// The Jellyfin username, when the request came from a portal session.
+    pub fn username(&self) -> Option<&str> {
+        match self {
+            Principal::Admin => None,
+            Principal::User(session) => Some(&session.username),
+        }
+    }
+
+    /// Jellyfin's own user id, recorded alongside a portal-created request.
+    pub fn jellyfin_user_id(&self) -> Option<&str> {
+        match self {
+            Principal::Admin => None,
+            Principal::User(session) => session.jellyfin_user_id.as_deref(),
+        }
+    }
+
+    /// Name recorded on admin decisions (`decided_by`).
+    pub fn display_name(&self) -> String {
+        self.username().unwrap_or("api-token").to_string()
+    }
 }
 
 /// Everything an API handler needs the background loop to do on its
@@ -93,28 +144,164 @@ pub struct CycleRecord {
     pub detail: String,
 }
 
-/// Rejects any request lacking `Authorization: Bearer <config.daemon.api_token>`
-/// once a token is actually configured: a no-op (every request passes)
-/// when it's empty, so an unconfigured install behaves exactly as before.
-/// Exact `/health` is deliberately exempt even with a token configured:
-/// it's commonly polled by external monitoring (e.g. an uptime dashboard)
-/// that has no reason to hold the same credential as the TUI/API client,
-/// and it exposes nothing more sensitive than "is the process alive."
-/// `/health/detail` is *not* exempt: it includes cycle status.
-async fn require_api_token(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if state.config.daemon.api_token.is_empty() || req.uri().path() == "/health" {
+/// Resolves who a request acts as, in precedence order:
+///
+/// 1. a valid bearer API token: full admin (TUI, MCP, scripts),
+/// 2. a valid portal session: that Jellyfin user, only while the portal is
+///    enabled in config,
+/// 3. when no token is configured at all: an implicit admin, but only for
+///    direct requests. A request carrying proxy headers is never trusted
+///    this way, so a Caddy-on-loopback deployment cannot silently turn every
+///    remote visitor into an admin.
+///
+/// Sessions are checked after the bearer token so scripts keep working even
+/// when a browser cookie happens to be present.
+pub fn resolve_principal(state: &AppState, headers: &HeaderMap) -> Option<Principal> {
+    let bearer_ok = if state.config.daemon.api_token.is_empty() {
+        false
+    } else {
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .is_some_and(|token| constant_time_eq(token, &state.config.daemon.api_token))
+    };
+    if bearer_ok {
+        return Some(Principal::Admin);
+    }
+
+    if state.config.web.enabled {
+        if let Some(session) = session_from_headers(state, headers) {
+            return Some(Principal::User(session));
+        }
+    }
+
+    if state.config.daemon.api_token.is_empty()
+        && !state.config.web.enabled
+        && !has_forwarded_headers(headers)
+    {
+        // No auth configured, the portal is off, and nothing indicates a
+        // reverse proxy in front: the original loopback-only deployment
+        // behavior. With the web UI enabled we deliberately do NOT grant
+        // this, even on loopback: a proxy, port-forward or header-stripping
+        // intermediary would otherwise hand every visitor an admin.
+        return Some(Principal::Admin);
+    }
+    None
+}
+
+/// Any header a reverse proxy adds to a forwarded request. Their presence
+/// means the peer we see (often loopback) is not the real client, so the
+/// implicit-admin shortcut must not apply.
+fn has_forwarded_headers(headers: &HeaderMap) -> bool {
+    [
+        "forwarded",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+        "x-real-ip",
+        "x-client-ip",
+    ]
+    .iter()
+    .any(|name| headers.contains_key(*name))
+}
+
+/// Auth for routes a plain Jellyfin household member may use: their own
+/// requests, the catalog search, and their identity.
+async fn require_auth(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
+    if req.uri().path() == "/health" {
         return next.run(req).await;
     }
-    let authorized = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|token| constant_time_eq(token, &state.config.daemon.api_token));
-    if !authorized {
-        return (StatusCode::UNAUTHORIZED, "missing or invalid API token").into_response();
+    match resolve_principal(&state, req.headers()) {
+        Some(principal) => {
+            req.extensions_mut().insert(principal);
+            next.run(req).await
+        }
+        None => (
+            StatusCode::UNAUTHORIZED,
+            "missing or invalid API token or session",
+        )
+            .into_response(),
     }
-    next.run(req).await
+}
+
+/// Auth for the operational API (and the admin console's fetch calls):
+/// bearer token or an *admin* portal session. A non-admin session gets 403,
+/// never access, so a household login cannot delete files or grab releases.
+async fn require_admin_auth(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    if req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    match resolve_principal(&state, req.headers()) {
+        Some(principal) if principal.is_admin() => {
+            req.extensions_mut().insert(principal);
+            next.run(req).await
+        }
+        Some(_) => (StatusCode::FORBIDDEN, "administrator access required").into_response(),
+        None => (
+            StatusCode::UNAUTHORIZED,
+            "missing or invalid API token or session",
+        )
+            .into_response(),
+    }
+}
+
+/// Authenticated responses must never land in a shared browser or proxy
+/// cache: request lists and identities change constantly.
+async fn no_store(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// Reads the portal session cookie (if any) and resolves it against the
+/// in-memory store. Unknown/expired tokens are simply absent.
+pub fn session_from_headers(state: &AppState, headers: &HeaderMap) -> Option<PortalSession> {
+    let token = cookie_value(headers, SESSION_COOKIE)?;
+    state.sessions.get(&token)
+}
+
+/// Minimal `Cookie` header parser: only ever used for one cookie, so a full
+/// cookie crate would be more dependency than this needs. Handles the
+/// standard `a=1; b=2` shape and ignores attributes. A duplicated cookie name
+/// is treated as absent rather than first-wins: otherwise a sibling
+/// subdomain could shadow or fixate the session cookie.
+pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    let mut found: Option<String> = None;
+    for (key, value) in raw.split(';').filter_map(|part| part.trim().split_once('=')) {
+        if key != name {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(value.trim().to_string());
+    }
+    found.filter(|value| !value.is_empty())
+}
+
+/// `Set-Cookie` value for a portal login. `HttpOnly` keeps the token away
+/// from page scripts, `SameSite=Lax` still allows top-level navigation but
+/// blocks cross-site POSTs from riding the session.
+pub fn session_cookie(token: &str, max_age_secs: u64, secure: bool) -> String {
+    format!(
+        "{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}{}",
+        if secure { "; Secure" } else { "" }
+    )
+}
+
+pub fn expired_session_cookie(secure: bool) -> String {
+    format!(
+        "{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        if secure { "; Secure" } else { "" }
+    )
 }
 
 /// Byte-wise `==` short-circuits on the first mismatching byte, making
@@ -137,10 +324,41 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    // Public: liveness, the two web UIs, and Jellyfin login itself (a login
+    // route behind auth would be unreachable by definition).
+    let public = Router::new()
         .route("/health", get(routes::health::health))
+        .route("/", get(routes::web::admin_index))
+        .route("/admin", get(routes::web::admin_index))
+        .route("/request", get(routes::web::request_portal))
+        .route("/request.html", get(routes::web::request_portal))
+        .route("/portal/auth/login", post(routes::portal::login))
+        .route("/portal/auth/logout", post(routes::portal::logout));
+
+    // What a plain Jellyfin household member may do: their own identity,
+    // catalog search, and their own requests. Ownership/admin checks inside
+    // the request handlers still apply on top of this.
+    let user_api = Router::new()
+        .route("/portal/auth/me", get(routes::portal::me))
+        .route("/portal/search", get(routes::portal::search_catalog))
+        .route(
+            "/requests",
+            get(routes::requests::list).post(routes::requests::create),
+        )
+        .route("/requests/feed", get(routes::requests::feed))
+        .route("/requests/:id", get(routes::requests::detail))
+        .route("/requests/:id/cancel", post(routes::requests::cancel))
+        .layer(middleware::from_fn_with_state(state.clone(), require_auth))
+        .layer(middleware::from_fn(no_store));
+
+    // Everything operational: the TUI/MCP surface plus admin request
+    // decisions. A non-admin portal session must never reach these (file
+    // deletion, grabs, library mutation), so they get their own admin gate
+    // rather than sharing the user middleware.
+    let admin_api = Router::new()
         .route("/health/detail", get(routes::health::health_detail))
         .route("/media", get(routes::media::list).post(routes::media::add))
+        .route("/library/roots", get(routes::media::library_roots))
         .route(
             "/media/:id",
             get(routes::media::detail).delete(routes::media::delete),
@@ -194,11 +412,18 @@ pub fn router(state: AppState) -> Router {
             "/quality-profiles/:id/weights",
             axum::routing::put(routes::quality_profiles::update_weights),
         )
+        .route("/requests/:id/approve", post(routes::requests::approve))
+        .route(
+            "/requests/:id/disapprove",
+            post(routes::requests::disapprove),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
-            require_api_token,
+            require_admin_auth,
         ))
-        .with_state(state)
+        .layer(middleware::from_fn(no_store));
+
+    public.merge(user_api).merge(admin_api).with_state(state)
 }
 
 #[cfg(test)]
@@ -223,5 +448,251 @@ mod tests {
     #[test]
     fn constant_time_eq_treats_empty_strings_as_equal() {
         assert!(constant_time_eq("", ""));
+    }
+
+    #[test]
+    fn cookie_value_finds_the_named_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            "other=1; breadarr_session=abc123; last=9".parse().unwrap(),
+        );
+        assert_eq!(
+            cookie_value(&headers, SESSION_COOKIE).as_deref(),
+            Some("abc123")
+        );
+        assert_eq!(cookie_value(&headers, "missing"), None);
+    }
+
+    #[test]
+    fn cookie_value_ignores_an_empty_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, "breadarr_session=".parse().unwrap());
+        assert_eq!(cookie_value(&headers, SESSION_COOKIE), None);
+    }
+
+    #[test]
+    fn session_cookie_sets_http_only_and_optional_secure() {
+        let plain = session_cookie("tok", 60, false);
+        assert!(plain.starts_with("breadarr_session=tok;"));
+        assert!(plain.contains("HttpOnly"));
+        assert!(plain.contains("SameSite=Lax"));
+        assert!(plain.contains("Max-Age=60"));
+        assert!(!plain.contains("Secure"));
+        assert!(session_cookie("tok", 60, true).contains("Secure"));
+        assert!(expired_session_cookie(false).contains("Max-Age=0"));
+    }
+
+    #[test]
+    fn cookie_value_refuses_a_duplicated_cookie_name() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            "breadarr_session=first; breadarr_session=second".parse().unwrap(),
+        );
+        assert_eq!(cookie_value(&headers, SESSION_COOKIE), None);
+    }
+
+    fn test_state(api_token: &str, web_enabled: bool) -> AppState {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let mut config = breadarr_shared::Config::default();
+        config.daemon.api_token = api_token.to_string();
+        config.web.enabled = web_enabled;
+        AppState {
+            conn: Arc::new(Mutex::new(conn)),
+            tvdb: None,
+            tmdb: None,
+            qbit: None,
+            qbit_category: "breadarr".to_string(),
+            jellyfin: None,
+            sessions: Arc::new(SessionStore::new(std::time::Duration::from_secs(60))),
+            login_throttle: Arc::new(LoginThrottle::new()),
+            cycle_status: Arc::new(std::sync::Mutex::new(CycleStatus::default())),
+            config,
+            background_tx: None,
+        }
+    }
+
+    #[test]
+    fn implicit_admin_requires_portal_off_and_no_proxy_headers() {
+        let state = test_state("", false);
+        let mut headers = HeaderMap::new();
+        assert!(matches!(
+            resolve_principal(&state, &headers),
+            Some(Principal::Admin)
+        ));
+        headers.insert("x-forwarded-for", "203.0.113.5".parse().unwrap());
+        assert!(resolve_principal(&state, &headers).is_none());
+    }
+
+    #[test]
+    fn enabling_the_web_portal_disables_implicit_admin() {
+        // Even on loopback with no proxy headers: the web UI invites
+        // proxying, so an empty token must not mean "everyone is admin".
+        let state = test_state("", true);
+        assert!(resolve_principal(&state, &HeaderMap::new()).is_none());
+    }
+
+    #[test]
+    fn a_non_admin_session_resolves_as_a_user_principal() {
+        let state = test_state("0123456789abcdef", true);
+        let token = state.sessions.create("maya", Some("jf-1".into()), false);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{SESSION_COOKIE}={token}").parse().unwrap(),
+        );
+        match resolve_principal(&state, &headers) {
+            Some(Principal::User(session)) => {
+                assert_eq!(session.username, "maya");
+                assert!(!session.is_admin);
+            }
+            other => panic!("expected a user principal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sessions_are_ignored_when_the_portal_is_disabled() {
+        let state = test_state("0123456789abcdef", false);
+        let token = state.sessions.create("maya", None, false);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{SESSION_COOKIE}={token}").parse().unwrap(),
+        );
+        assert!(resolve_principal(&state, &headers).is_none());
+    }
+
+    /// Route-level regression tests for the privilege split: a household
+    /// Jellyfin session must never reach the operational API, while a bearer
+    /// token still must.
+    mod route_auth {
+        use super::*;
+        use axum::body::Body;
+        use axum::http::Request as HttpRequest;
+        use tower::ServiceExt;
+
+        fn request(
+            method: &str,
+            uri: &str,
+            cookie: Option<&str>,
+            bearer: Option<&str>,
+            forwarded: bool,
+        ) -> HttpRequest<Body> {
+            let mut builder = HttpRequest::builder().method(method).uri(uri);
+            if let Some(cookie) = cookie {
+                builder = builder.header(header::COOKIE, cookie);
+            }
+            if let Some(token) = bearer {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            if forwarded {
+                builder = builder.header("x-forwarded-for", "203.0.113.9");
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+
+        async fn status(state: AppState, req: HttpRequest<Body>) -> StatusCode {
+            router(state).oneshot(req).await.unwrap().status()
+        }
+
+        #[tokio::test]
+        async fn a_non_admin_session_cannot_reach_admin_routes() {
+            let state = test_state("0123456789abcdef", true);
+            let token = state.sessions.create("maya", None, false);
+            let cookie = format!("{SESSION_COOKIE}={token}");
+
+            // Destructive file delete.
+            assert_eq!(
+                status(
+                    state.clone(),
+                    request("DELETE", "/media/1/file", Some(&cookie), None, false)
+                )
+                .await,
+                StatusCode::FORBIDDEN
+            );
+            // Read-only operational data.
+            assert_eq!(
+                status(
+                    state.clone(),
+                    request("GET", "/health/detail", Some(&cookie), None, false)
+                )
+                .await,
+                StatusCode::FORBIDDEN
+            );
+            // Approving a request.
+            assert_eq!(
+                status(
+                    state.clone(),
+                    request("POST", "/requests/1/approve", Some(&cookie), None, false)
+                )
+                .await,
+                StatusCode::FORBIDDEN
+            );
+            // Their own request list is still allowed.
+            assert_eq!(
+                status(state, request("GET", "/requests", Some(&cookie), None, false)).await,
+                StatusCode::OK
+            );
+        }
+
+        #[tokio::test]
+        async fn a_bearer_token_still_reaches_admin_routes() {
+            let state = test_state("0123456789abcdef", true);
+            assert_eq!(
+                status(
+                    state.clone(),
+                    request("GET", "/media", None, Some("0123456789abcdef"), false)
+                )
+                .await,
+                StatusCode::OK
+            );
+            assert_eq!(
+                status(
+                    state,
+                    request("GET", "/media", None, Some("wrong-token-000000"), false)
+                )
+                .await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+
+        #[tokio::test]
+        async fn proxy_headers_block_implicit_admin() {
+            let state = test_state("", false);
+            assert_eq!(
+                status(
+                    state.clone(),
+                    request("GET", "/media", None, None, false)
+                )
+                .await,
+                StatusCode::OK
+            );
+            assert_eq!(
+                status(state, request("GET", "/media", None, None, true)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+
+        #[tokio::test]
+        async fn enabling_the_portal_requires_a_token() {
+            let state = test_state("", true);
+            assert_eq!(
+                status(state, request("GET", "/media", None, None, false)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+
+        #[tokio::test]
+        async fn sessions_do_not_work_when_the_portal_is_disabled() {
+            let state = test_state("0123456789abcdef", false);
+            let token = state.sessions.create("maya", None, false);
+            let cookie = format!("{SESSION_COOKIE}={token}");
+            assert_eq!(
+                status(state, request("GET", "/requests", Some(&cookie), None, false)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
     }
 }

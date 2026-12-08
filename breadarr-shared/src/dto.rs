@@ -272,3 +272,123 @@ pub struct LibraryHealthReport {
     pub duplicate_groups: Vec<DuplicateGroup>,
     pub summary: LibrarySummary,
 }
+
+// ---------------------------------------------------------------------------
+// User request portal (Jellyfin-backed sign-in + media requests)
+// ---------------------------------------------------------------------------
+
+/// The signed-in user as the portal knows them. Deliberately no tokens or
+/// password material: `is_admin` is the only authorization-relevant field a
+/// client sees, and the server re-derives it on every request from the
+/// session, never from client input.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortalUser {
+    pub username: String,
+    pub is_admin: bool,
+    pub jellyfin_user_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortalLoginRequest {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortalLoginResponse {
+    pub user: PortalUser,
+}
+
+/// A user's request to acquire a show or movie. Status is the persisted
+/// lifecycle (`pending` -> `approved` -> `downloading` -> `available`, or
+/// `disapproved`/`cancelled`), while `download`/`quality` are live
+/// enrichment computed at read time from qBittorrent and the probe tables.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaRequestSummary {
+    pub id: i64,
+    pub username: String,
+    pub kind: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub scope: String,
+    pub note: Option<String>,
+    pub status: String,
+    pub admin_note: Option<String>,
+    pub media_item_id: Option<i64>,
+    pub created_at: String,
+    pub decided_at: Option<String>,
+    /// Latest release breadarr grabbed for this request, if any: the raw
+    /// release name plus its own lifecycle status (`grabbed`,
+    /// `downloading`, `imported`, `upgraded`, `failed`).
+    pub release_raw_title: Option<String>,
+    pub release_status: Option<String>,
+    pub release_score: Option<f64>,
+    pub download: Option<RequestDownload>,
+    pub quality: Option<RequestQuality>,
+}
+
+/// Live transfer state for a request's grabbed torrent, read from
+/// qBittorrent on each API call: never persisted, so a stale speed can't
+/// outlive the daemon's view of the torrent.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestDownload {
+    /// qBittorrent's own torrent state string (`downloading`, `stalledDL`,
+    /// `uploading`, ...) or a breadarr-side placeholder (`searching`,
+    /// `queued`) when no torrent is attached yet.
+    pub state: String,
+    /// 0.0 - 1.0.
+    pub progress: f64,
+    pub download_speed_bps: u64,
+    /// Seconds remaining, when qBittorrent reports a real ETA.
+    pub eta_secs: Option<u64>,
+    pub size_bytes: Option<i64>,
+    pub downloaded_bytes: Option<i64>,
+    pub seeders: Option<i64>,
+}
+
+/// What breadarr actually grabbed: parsed from the release title first,
+/// then replaced by ffprobe's ground truth once the file has been imported
+/// and probed. Every field is optional since a request may not have reached
+/// a grab yet, and a title parser never knows everything.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RequestQuality {
+    pub resolution: Option<String>,
+    pub source: Option<String>,
+    pub video_codec: Option<String>,
+    pub bit_depth: Option<u32>,
+    pub container: Option<String>,
+    pub audio_langs: Option<String>,
+    pub subtitle_langs: Option<String>,
+    pub size_bytes: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateMediaRequest {
+    pub kind: String,
+    pub external_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub scope: String,
+    /// `None` for a movie or an all-seasons request.
+    pub season_number: Option<i64>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DisapproveMediaRequest {
+    pub reason: Option<String>,
+}
+
+/// One catalog hit for the portal's "Discover & Request" search, merged
+/// with what breadarr already knows: `in_library` suppresses a duplicate
+/// request for something already owned, `request_status` shows an existing
+/// request instead of letting the user submit it twice.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortalCatalogResult {
+    pub kind: String,
+    pub external_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub in_library: bool,
+    pub request_status: Option<String>,
+}

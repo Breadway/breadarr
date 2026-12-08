@@ -8,8 +8,10 @@ mod metadata;
 mod notify;
 mod parser;
 mod qbit;
+mod requests;
 mod scheduler;
 mod scoring;
+mod session;
 mod sources;
 mod transcode;
 
@@ -176,6 +178,14 @@ async fn run_daemon(config: Config) -> Result<()> {
             "daemon.api_token is empty; any local process can add/delete/grab via {}",
             config.daemon.listen_addr
         );
+        if config.web.enabled {
+            tracing::warn!(
+                "web.enabled is true but daemon.api_token is empty: the implicit-admin \
+                 shortcut is disabled while the web UI is on, so the admin API/TUI will \
+                 return 401 until a token is configured (the Jellyfin user portal still \
+                 works via sessions)"
+            );
+        }
     } else if !config.listen_is_loopback() {
         info!("API token auth is required (listen_addr is non-loopback)");
     }
@@ -205,6 +215,20 @@ async fn run_daemon(config: Config) -> Result<()> {
             config.tmdb.bearer_token.clone(),
         )))
     };
+    // One Jellyfin client shared by the API (portal sign-in) and the
+    // background loop (library refresh, transcode throttling): both only
+    // ever need the same base URL/API key, and JellyfinClient is Clone.
+    let jellyfin = if config.jellyfin.base_url.is_empty() {
+        None
+    } else {
+        Some(std::sync::Arc::new(JellyfinClient::new(
+            config.jellyfin.base_url.clone(),
+            config.jellyfin.api_key.clone(),
+        )))
+    };
+    let sessions = std::sync::Arc::new(session::SessionStore::new(std::time::Duration::from_secs(
+        config.web.session_ttl_hours.saturating_mul(3600),
+    )));
     let (background_tx, background_rx) = tokio::sync::mpsc::channel(8);
     // Lifted out of `background_loop` so shutdown can wait for an in-flight
     // ffmpeg encode instead of dropping the process the instant SIGTERM
@@ -218,20 +242,16 @@ async fn run_daemon(config: Config) -> Result<()> {
         tmdb,
         qbit,
         qbit_category: config.qbit.category.clone(),
+        jellyfin: jellyfin.clone(),
+        sessions,
+        login_throttle: std::sync::Arc::new(session::LoginThrottle::new()),
         cycle_status: std::sync::Arc::new(std::sync::Mutex::new(api::CycleStatus::default())),
         config: config.clone(),
         background_tx: None,
     };
 
     let background = state.qbit.clone().map(|qbit| {
-        let jellyfin = if config.jellyfin.base_url.is_empty() {
-            None
-        } else {
-            Some(JellyfinClient::new(
-                config.jellyfin.base_url.clone(),
-                config.jellyfin.api_key.clone(),
-            ))
-        };
+        let jellyfin = jellyfin.as_deref().cloned();
         background_loop(
             background_conn,
             qbit,

@@ -221,6 +221,37 @@ pub fn init(conn: &Connection) -> anyhow::Result<()> {
              PRIMARY KEY (source_id, guid)
          );
 
+         -- User requests from the Jellyfin-backed web portal: one row per
+         -- request to acquire a show or movie, kept independent of
+         -- media_item so a request's whole lifecycle (pending, approved,
+         -- downloading, available, disapproved) survives even if the item is
+         -- later removed from the library. media_item_id/release_id link to
+         -- what approval actually created and grabbed.
+         CREATE TABLE IF NOT EXISTS media_request (
+             id                INTEGER PRIMARY KEY,
+             username          TEXT    NOT NULL,
+             jellyfin_user_id  TEXT,
+             kind              TEXT    NOT NULL CHECK (kind IN ('movie','series')),
+             external_id       TEXT    NOT NULL,
+             title             TEXT    NOT NULL,
+             year              INTEGER,
+             scope             TEXT    NOT NULL DEFAULT 'All',
+             season_number     INTEGER,
+             note              TEXT,
+             status            TEXT    NOT NULL DEFAULT 'pending'
+                               CHECK (status IN ('pending','approved','downloading','available','disapproved','cancelled')),
+             media_item_id     INTEGER REFERENCES media_item(id) ON DELETE SET NULL,
+             release_id        INTEGER REFERENCES release(id) ON DELETE SET NULL,
+             admin_note        TEXT,
+             decided_by        TEXT,
+             created_at        TEXT    NOT NULL,
+             decided_at        TEXT,
+             updated_at        TEXT    NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_media_request_status ON media_request(status);
+         CREATE INDEX IF NOT EXISTS idx_media_request_username ON media_request(username);
+         CREATE INDEX IF NOT EXISTS idx_media_request_media_item ON media_request(media_item_id);
+
          -- One row per monitored episode/movie the search-driven loop has
          -- attempted at least once. `episode_id` NULL means the row is for
          -- a movie (same nullable-episode_id convention as episode_file):
@@ -699,7 +730,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(table_count, 18);
+        assert_eq!(table_count, 19);
     }
 
     #[test]

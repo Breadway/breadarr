@@ -58,6 +58,35 @@ impl TmdbClient {
             })
             .collect())
     }
+
+    /// Canonical title/year for a TMDB movie id (`GET /movie/{id}`): the
+    /// approval path uses this instead of the requester-supplied title.
+    pub async fn movie_by_id(&self, id: &str) -> Result<MovieSearchResult> {
+        #[derive(Deserialize)]
+        struct Movie {
+            id: u64,
+            title: String,
+            release_date: Option<String>,
+        }
+
+        let movie: Movie = self
+            .client
+            .get(format!("https://api.themoviedb.org/3/movie/{id}"))
+            .bearer_auth(&self.bearer_token)
+            .send()
+            .await
+            .context("tmdb movie request failed")?
+            .error_for_status()
+            .context("tmdb movie returned an error status")?
+            .json()
+            .await
+            .context("tmdb movie response was not valid JSON")?;
+        Ok(MovieSearchResult {
+            external_id: movie.id.to_string(),
+            title: movie.title,
+            year: year_from_date(movie.release_date.as_deref()),
+        })
+    }
 }
 
 fn year_from_date(date: Option<&str>) -> Option<u32> {

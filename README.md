@@ -2,8 +2,9 @@
 
 A single-daemon Rust replacement for the Sonarr + Radarr + Prowlarr stack: one process, one database, and a small, opinionated set of behaviors instead of a fully general, endlessly-pluggable indexer/automation platform. If Sonarr/Radarr/Prowlarr's flexibility is more than you need and you're fine with a small hardcoded set of sources and a terminal UI in exchange for a much lighter footprint, this is built for you.
 
-- **`breadarrd`**: the daemon. Watches sources, matches releases to your library, scores and grabs candidates, imports completed downloads, probes them for real ground-truth quality, and refreshes Jellyfin. Runs as a `systemd --user` service.
-- **`breadarr-tui`**: a terminal client (ratatui) that talks to `breadarrd`'s local HTTP API. No web UI, on purpose.
+- **`breadarrd`**: the daemon. Watches sources, matches releases to your library, scores and grabs candidates, imports completed downloads, probes them for real ground-truth quality, and refreshes Jellyfin. Runs as a `systemd --user` service and serves the web UIs itself.
+- **`breadarr-tui`**: a terminal client (ratatui) that talks to `breadarrd`'s local HTTP API. Still the fastest way to do everything from a shell.
+- **Web UI** (served by `breadarrd`): an admin console at `/` covering the whole TUI surface, and a user request portal at `/request` where household members sign in with their Jellyfin account, request shows/movies, and watch approval, live download speed, and grabbed quality.
 
 ## Distribution
 
@@ -63,6 +64,22 @@ Install via bakery (`bakery install breadarr`) on a homelab host, or build from 
 - **Health**: daemon cycle outcomes plus the library-health report (see below), scrollable.
 - **Profiles**: quality-profile weight axes; open a profile and edit a weight in place.
 
+## Web UI and user requests
+
+`breadarrd` serves both web frontends from the same listener as the API:
+
+- **`/` (admin console)**: library browse/detail, add media, user requests, calendar, review queue, stuck diagnostics, grab history, daemon/library health, and quality-profile weight editing. Authenticates with `daemon.api_token` (entered once, kept in browser storage) or a Jellyfin admin's portal session.
+- **`/request` (user portal)**: household members sign in with their **Jellyfin** username/password. breadarr forwards the credentials to Jellyfin's `Users/AuthenticateByName` once and never stores them; it only keeps an in-memory session behind an `HttpOnly` cookie.
+
+Requests are stored in their own `media_request` table, independent of `media_item`:
+
+- Users search TVDB/TMDB from the portal and request a show (all seasons or one season) or a movie. Duplicates are refused: one open request per catalog id across the whole household, and nothing already in the library.
+- An admin approves or disapproves with an optional reason. Approval adds the item to the library (honoring a season-scoped request for newly added shows), dispatches the normal search pipeline, and records the grabbed release.
+- Request status is derived from the real pipeline, not a separate guess: `pending` -> `approved` -> `downloading` -> `available`, with `disapproved`/`cancelled` terminals. The portal also shows live qBittorrent progress, download speed, ETA, seeders, and the quality breadarr actually grabbed (parsed from the release title, then replaced by ffprobe ground truth once imported).
+- Finished files become `available` once a tracked file exists; the portal links straight to Jellyfin.
+
+Configuration lives under `[web]` in `breadarrd.toml` (`enabled`, `admin_users`, `session_ttl_hours`, `secure_cookies`). Portal sign-in needs `jellyfin.base_url`; the admin console works without it.
+
 ## Operational notes
 
 - `curl http://127.0.0.1:7879/health` is liveness-only (is the process up). Cycle outcomes live at `/health/detail` (requires `Authorization: Bearer <token>` when `daemon.api_token` is set).
@@ -89,7 +106,7 @@ Install via bakery (`bakery install breadarr`) on a homelab host, or build from 
 
 ## Roadmap
 
-Everything above is shipped and running. This section is the honest, disciplined version of "what would this become if taken all the way": grounded in subsystems that already exist, not a wishlist. Nothing here contradicts the project's two foundational design choices (a small hardcoded set of sources, not a general indexer-plugin architecture; a TUI, not a web UI); anything that would require reconsidering either is flagged as such.
+Everything above is shipped and running. This section is the honest, disciplined version of "what would this become if taken all the way": grounded in subsystems that already exist, not a wishlist. The project still keeps its hardcoded set of sources rather than a general indexer-plugin architecture; the web UI was reconsidered explicitly (the admin console and Jellyfin-backed request portal now exist alongside the TUI), so anything below that would reopen that question is flagged as such.
 
 ### Medium-term (closes the loop on data already being collected)
 
@@ -106,7 +123,7 @@ Everything above is shipped and running. This section is the honest, disciplined
 
 ### Deliberately not on this list
 
-A general indexer-plugin system (Prowlarr-style) and a web UI were both explicit, considered rejections early in this project, not gaps: a hardcoded, well-understood set of sources and a terminal-only client are the point, not a limitation to eventually fix. Nothing above should be read as walking either decision back; if a future need ever seriously challenges one of them, that deserves its own explicit reconsideration, not a quiet reversal buried in a roadmap item.
+A general indexer-plugin system (Prowlarr-style) remains an explicit, considered rejection: a hardcoded, well-understood set of sources is the point, not a limitation to eventually fix. The web UI was the other early rejection, and it has since been deliberately reconsidered and built (admin console + Jellyfin user portal); the TUI stays as the shell-first client. Anything that would reopen the indexer question deserves its own explicit reconsideration, not a quiet reversal buried in a roadmap item.
 
 ## License
 
