@@ -18,6 +18,11 @@ use super::profile::{ProfileKind, QualityProfile};
 /// `has_dub` sits last, after the axes that describe the video itself: it
 /// breaks ties between otherwise-equal releases (the sub-vs-dual-audio
 /// case) without ever letting a 480p dub outrank a 1080p sub.
+/// `has_dub` comes before `is_repack`: a dub is a categorical improvement
+/// (the whole point of a dub upgrade) while a repack only says a prior
+/// encode was fixed, so a dub must be able to supersede a repack sub at equal
+/// video quality. Both still sit after the axes that describe the video
+/// itself, so a 480p dub can never outrank a 1080p sub.
 pub type QualityRank = (u8, u8, u8, bool, bool);
 
 pub fn quality_rank(parsed: &ParsedRelease) -> QualityRank {
@@ -25,8 +30,8 @@ pub fn quality_rank(parsed: &ParsedRelease) -> QualityRank {
         resolution_tier(parsed.resolution) as u8,
         source_tier(parsed.source) as u8,
         codec_tier(parsed.codec) as u8,
-        parsed.is_repack,
         parsed.has_dub,
+        parsed.is_repack,
     )
 }
 
@@ -272,6 +277,16 @@ mod tests {
         assert!(dub.has_dub);
         assert!(quality_rank(&dub) > quality_rank(&sub));
         assert!(score(&dub, 10, false, &profile) > score(&sub, 10, false, &profile));
+    }
+
+    #[test]
+    fn dub_outranks_a_repack_sub_at_equal_video_quality() {
+        // A repack flag on the owned sub says the old encode was fixed, not
+        // that it is better than a dub: the dub upgrade guard must let the
+        // dub supersede it (ARR-33 follow-up).
+        let repack = parser::parse("Show S01E01 1080p WEB-DL H264 REPACK");
+        let dub = parser::parse("Show S01E01 1080p WEB-DL H264 (Dual-Audio)");
+        assert!(quality_rank(&dub) > quality_rank(&repack));
     }
 
     #[test]
