@@ -271,6 +271,11 @@
   </style>
 </head>
 <body>
+  <noscript>
+    <div style="padding:20px; font-family: sans-serif;">
+      The breadarr request portal needs JavaScript enabled.
+    </div>
+  </noscript>
   <div id="root"><div class="auth-screen"><div class="auth-card"><span class="dim">Loading...</span></div></div></div>
 
   <div class="modal-backdrop" id="request-modal">
@@ -298,6 +303,9 @@
       sage: { label: 'sage', accent: '#8ec07c' }
     };
     let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
+    // applyPalette runs once at load, before `state`/`render` exist: any
+    // re-render it triggers has to wait until the UI is actually booted.
+    let uiReady = false;
 
     function hexLuminance(hex) {
       const h = hex.replace('#', '');
@@ -315,7 +323,7 @@
       const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
       document.documentElement.style.setProperty('--accent', p.accent);
       document.documentElement.style.setProperty('--on-accent', onAcc);
-      render();
+      if (uiReady) render();
     }
     applyPalette(currentPalette);
 
@@ -413,10 +421,21 @@
       } catch (_) {
         state.signedIn = false;
       }
-      render();
-      if (state.signedIn) {
-        await refreshRequests();
-        schedulePoll();
+      try {
+        render();
+        if (state.signedIn) {
+          await refreshRequests();
+          schedulePoll();
+        }
+      } catch (e) {
+        // Never leave the initial "Loading..." placeholder up forever on a
+        // script error: show what broke with a way out.
+        document.getElementById('root').innerHTML =
+          '<div class="auth-screen"><div class="auth-card">' +
+          '<div style="font-weight:700;">The portal hit an error while starting</div>' +
+          '<div class="pill-badge pill-err" style="white-space:normal;">' + escHtml(e.message) + '</div>' +
+          '<button class="btn suggested-action" onclick="location.reload()">Reload</button>' +
+          '</div></div>';
       }
     }
 
@@ -860,6 +879,7 @@
       if (e.key === 'Escape') closeRequestModal();
     });
 
+    uiReady = true;
     bootstrap();
   </script>
 </body>
