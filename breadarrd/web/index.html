@@ -1804,7 +1804,11 @@
     document.addEventListener('keydown', (e) => {
       const inInput = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
       if (e.key === 'Escape') {
+        const hadModal = document.querySelector('.modal-backdrop.open');
         closeCandidates(); closeHelpModal(); closeAuthModal();
+        // A modal close already restored focus to its opener: do not then
+        // blur that opener (the old `inInput` blur left focus on BODY).
+        if (hadModal) return;
         if (state.tab === 'library' && state.detail && !inInput) backToLibrary();
         else if (inInput) document.activeElement.blur();
         return;
