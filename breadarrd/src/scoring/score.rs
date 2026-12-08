@@ -14,7 +14,11 @@ use super::profile::{ProfileKind, QualityProfile};
 /// release published one minute after an otherwise identical 1080p one won
 /// purely by arriving first (ARR-16: 480p scored 13.48 while the 1080p
 /// release in the same feed window scored 19.48).
-pub type QualityRank = (u8, u8, u8, bool);
+///
+/// `has_dub` sits last, after the axes that describe the video itself: it
+/// breaks ties between otherwise-equal releases (the sub-vs-dual-audio
+/// case) without ever letting a 480p dub outrank a 1080p sub.
+pub type QualityRank = (u8, u8, u8, bool, bool);
 
 pub fn quality_rank(parsed: &ParsedRelease) -> QualityRank {
     (
@@ -22,6 +26,7 @@ pub fn quality_rank(parsed: &ParsedRelease) -> QualityRank {
         source_tier(parsed.source) as u8,
         codec_tier(parsed.codec) as u8,
         parsed.is_repack,
+        parsed.has_dub,
     )
 }
 
@@ -54,6 +59,9 @@ pub fn score(parsed: &ParsedRelease, seeders: u32, has_hdr: bool, profile: &Qual
     }
     if has_hdr && profile.kind == ProfileKind::Movie {
         total += w.hdr;
+    }
+    if parsed.has_dub {
+        total += w.dub;
     }
 
     total
@@ -253,6 +261,28 @@ mod tests {
         let p1080 = parser::parse("Show S01E01 1080p WEB-DL H264");
         assert_eq!(unknown.resolution, None);
         assert!(quality_rank(&p1080) > quality_rank(&unknown));
+    }
+
+    #[test]
+    fn dub_outranks_the_same_release_without_it() {
+        let profile = QualityProfile::default_tv();
+        let sub = parser::parse("Show S01E01 1080p WEB-DL H264 (Multi-Subs)");
+        let dub = parser::parse("Show S01E01 1080p WEB-DL H264 (Dual-Audio, Multi-Subs)");
+        assert!(!sub.has_dub);
+        assert!(dub.has_dub);
+        assert!(quality_rank(&dub) > quality_rank(&sub));
+        assert!(score(&dub, 10, false, &profile) > score(&sub, 10, false, &profile));
+    }
+
+    #[test]
+    fn dub_bonus_never_beats_a_higher_video_tier() {
+        // The dub bonus is a tie-breaker, not a reason to take 720p over
+        // 1080p: resolution is still the first axis in both score and rank.
+        let profile = QualityProfile::default_tv();
+        let sub_1080 = parser::parse("Show S01E01 1080p WEB-DL H264");
+        let dub_720 = parser::parse("Show S01E01 720p WEB-DL H264 (Dual-Audio)");
+        assert!(score(&sub_1080, 10, false, &profile) > score(&dub_720, 10, false, &profile));
+        assert!(quality_rank(&sub_1080) > quality_rank(&dub_720));
     }
 
     #[test]

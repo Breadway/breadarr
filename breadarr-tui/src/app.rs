@@ -212,7 +212,7 @@ type WeightField = (
 
 /// One row per `WeightsDto` axis, in the fixed order shown/edited on the
 /// Profiles tab.
-pub const WEIGHT_FIELDS: [WeightField; 9] = [
+pub const WEIGHT_FIELDS: [WeightField; 10] = [
     ("seeder", |w| w.seeder, |w, v| w.seeder = v),
     (
         "resolution_tier",
@@ -230,6 +230,7 @@ pub const WEIGHT_FIELDS: [WeightField; 9] = [
     ),
     ("repack", |w| w.repack, |w, v| w.repack = v),
     ("hdr", |w| w.hdr, |w, v| w.hdr = v),
+    ("dub", |w| w.dub, |w, v| w.dub = v),
 ];
 
 /// A search hit tagged with which endpoint it came from: `run_add_search`
