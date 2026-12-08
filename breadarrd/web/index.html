@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0c0c" />
   <title>breadarr admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,6 +40,11 @@
       background-color: var(--bg); color: var(--on-bg);
       font-family: var(--font-family); font-size: var(--font-size-base);
       line-height: 1.45; -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    button, .btn, .chip, .nav-item, .portal-tab {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -257,13 +263,89 @@
     @media (max-width: 900px) {
       .app-shell {
         grid-template-columns: 1fr;
-        grid-template-rows: auto 56px 1fr 36px;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
         grid-template-areas: "sidebar" "topbar" "main" "statusbar";
+        height: 100vh;
+        height: 100dvh;
       }
-      .sidebar { border-right: none; border-bottom: 1px solid var(--border); padding: var(--space-sm) var(--space-md); }
-      .nav-list { flex-direction: row; flex-wrap: wrap; }
-      .nav-item { width: auto; }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: var(--space-sm) var(--space-md);
+        gap: var(--space-sm);
+      }
+      .brand { padding: 0; }
+      .brand-sub { display: none; }
+      .brand-mark { width: 28px; height: 28px; font-size: 14px; }
+      .brand-title { font-size: 15px; }
+      .nav-list {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .nav-list::-webkit-scrollbar { display: none; }
+      .nav-item { width: auto; flex: 0 0 auto; white-space: nowrap; }
       .nav-section-header, .sidebar-footer { display: none; }
+      .topbar {
+        flex-wrap: wrap;
+        padding: var(--space-sm) var(--space-md);
+        gap: var(--space-sm);
+      }
+      .topbar-left, .topbar-right { flex-wrap: wrap; gap: var(--space-sm); }
+      .main { padding: var(--space-md); }
+      .statusbar {
+        padding: var(--space-xs) var(--space-md);
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        min-height: 34px;
+        height: auto;
+      }
+      #status-hints, #footer-info { display: none; }
+    }
+
+    @media (max-width: 640px) {
+      .page-title { font-size: 16px; }
+      /* One horizontal nav strip instead of three stacked rows: the
+         section wrappers become a single flex line via display:contents. */
+      .sidebar > div:nth-child(2) {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        overflow-x: auto;
+      }
+      .nav-list { display: contents; }
+      #cycle-pill { display: none; }
+      .btn { min-height: 40px; }
+      .btn.secondary { min-height: 34px; }
+      .chip { min-height: 34px; }
+      .nav-item { min-height: 38px; }
+      .toolbar { align-items: stretch; }
+      .toolbar-group { width: 100%; }
+      .toolbar .input,
+      .toolbar select.input { width: 100% !important; flex: 1 1 100%; }
+      .list-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-sm);
+        padding: var(--space-md);
+      }
+      .list-row > div { max-width: 100%; }
+      .list-row .mono { overflow-wrap: anywhere; }
+      .season-header { flex-wrap: wrap; gap: var(--space-sm); }
+      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+      .card { padding: var(--space-md); }
+      .modal-backdrop { padding: 0; align-items: flex-end; }
+      .modal, .modal.sm {
+        width: 100%;
+        max-height: 92vh;
+        border-radius: var(--radius-primary) var(--radius-primary) 0 0;
+      }
+      .modal-body { padding: var(--space-md); }
+      .stacked-bar { height: 10px; }
+      /* 16px stops iOS Safari from zooming the page on focus. */
+      .input { font-size: 16px; }
     }
   </style>
 </head>
