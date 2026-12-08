@@ -279,14 +279,50 @@ pub async fn approve(
     }
     // Clamp a legacy/hand-edited year rather than letting `as u32` wrap a
     // negative value into 4294967295.
-    let year = row.year.filter(|y| (1900..=2100).contains(y)).map(|y| y as u32);
+    let mut canonical_title = row.title.clone();
+    let mut canonical_year = row.year.filter(|y| (1900..=2100).contains(y));
+    // The requester supplies title/year as display hints only: resolve the
+    // real metadata by the numeric catalog id before touching the library,
+    // so a mismatched title cannot put The Boys' episodes under "Bluey".
+    // Best-effort: a metadata outage falls back to the request's values
+    // rather than blocking the (already network-dependent) approval.
+    match row.kind.as_str() {
+        "series" => {
+            if let Some(tvdb) = &state.tvdb {
+                match tvdb.series_by_id(&row.external_id).await {
+                    Ok(info) => {
+                        canonical_title = info.name;
+                        canonical_year = info.year.map(i64::from).or(canonical_year);
+                    }
+                    Err(e) => tracing::warn!(error = %e, request_id = id, "could not resolve canonical TVDB metadata"),
+                }
+            }
+        }
+        "movie" => {
+            if let Some(tmdb) = &state.tmdb {
+                match tmdb.movie_by_id(&row.external_id).await {
+                    Ok(info) => {
+                        canonical_title = info.title;
+                        canonical_year = info.year.map(i64::from).or(canonical_year);
+                    }
+                    Err(e) => tracing::warn!(error = %e, request_id = id, "could not resolve canonical TMDB metadata"),
+                }
+            }
+        }
+        _ => {}
+    }
+    let year = canonical_year.map(|y| y as u32);
 
     let category_root = if row.kind == "series" {
         state.config.default_root_folder()
     } else {
         state.config.movies_root_folder()
     };
-    let root_folder = item_root_folder(&category_root.to_string_lossy(), &row.title, row.year);
+    let root_folder = item_root_folder(
+        &category_root.to_string_lossy(),
+        &canonical_title,
+        canonical_year,
+    );
 
     // Only a *new* series has its monitoring narrowed to the requested
     // season: an existing tracked show already has a deliberately curated
@@ -325,7 +361,7 @@ pub async fn approve(
             // Recover TVDB aliases exactly like the add-media handler does:
             // English and original-language releases both need to match.
             let mut aliases: Vec<String> = Vec::new();
-            if let Ok(results) = tvdb.search_series(&row.title).await {
+            if let Ok(results) = tvdb.search_series(&canonical_title).await {
                 if let Some(series) = results
                     .into_iter()
                     .find(|r| r.external_id == row.external_id)
@@ -354,7 +390,7 @@ pub async fn approve(
             let media_item_id = match metadata::insert_series(
                 &conn,
                 &row.external_id,
-                &row.title,
+                &canonical_title,
                 year,
                 &aliases,
                 &root_folder,
@@ -396,7 +432,7 @@ pub async fn approve(
             let media_item_id = match metadata::insert_movie(
                 &conn,
                 &row.external_id,
-                &row.title,
+                &canonical_title,
                 year,
                 &root_folder,
                 2,

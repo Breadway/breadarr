@@ -176,9 +176,15 @@ pub fn resolve_principal(state: &AppState, headers: &HeaderMap) -> Option<Princi
         }
     }
 
-    if state.config.daemon.api_token.is_empty() && !has_forwarded_headers(headers) {
-        // No auth configured and nothing indicates a reverse proxy in
-        // front: the original loopback-only deployment behavior.
+    if state.config.daemon.api_token.is_empty()
+        && !state.config.web.enabled
+        && !has_forwarded_headers(headers)
+    {
+        // No auth configured, the portal is off, and nothing indicates a
+        // reverse proxy in front: the original loopback-only deployment
+        // behavior. With the web UI enabled we deliberately do NOT grant
+        // this, even on loopback: a proxy, port-forward or header-stripping
+        // intermediary would otherwise hand every visitor an admin.
         return Some(Principal::Admin);
     }
     None
@@ -509,8 +515,8 @@ mod tests {
     }
 
     #[test]
-    fn implicit_admin_requires_no_proxy_headers() {
-        let state = test_state("", true);
+    fn implicit_admin_requires_portal_off_and_no_proxy_headers() {
+        let state = test_state("", false);
         let mut headers = HeaderMap::new();
         assert!(matches!(
             resolve_principal(&state, &headers),
@@ -518,6 +524,14 @@ mod tests {
         ));
         headers.insert("x-forwarded-for", "203.0.113.5".parse().unwrap());
         assert!(resolve_principal(&state, &headers).is_none());
+    }
+
+    #[test]
+    fn enabling_the_web_portal_disables_implicit_admin() {
+        // Even on loopback with no proxy headers: the web UI invites
+        // proxying, so an empty token must not mean "everyone is admin".
+        let state = test_state("", true);
+        assert!(resolve_principal(&state, &HeaderMap::new()).is_none());
     }
 
     #[test]
@@ -646,7 +660,7 @@ mod tests {
 
         #[tokio::test]
         async fn proxy_headers_block_implicit_admin() {
-            let state = test_state("", true);
+            let state = test_state("", false);
             assert_eq!(
                 status(
                     state.clone(),
@@ -657,6 +671,15 @@ mod tests {
             );
             assert_eq!(
                 status(state, request("GET", "/media", None, None, true)).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+
+        #[tokio::test]
+        async fn enabling_the_portal_requires_a_token() {
+            let state = test_state("", true);
+            assert_eq!(
+                status(state, request("GET", "/media", None, None, false)).await,
                 StatusCode::UNAUTHORIZED
             );
         }

@@ -325,10 +325,6 @@ pub fn record_search_outcome(
     refresh_lifecycle(conn, id)
 }
 
-pub fn latest_release(conn: &Connection, media_item_id: i64) -> Result<Option<ReleaseRow>> {
-    latest_release_for(conn, media_item_id, None)
-}
-
 /// Newest release for a media item, optionally restricted to one season (a
 /// season-scoped request must not display a different season's grabbed
 /// release, speed, or quality). A release counts for the season when it is a
@@ -395,7 +391,7 @@ pub fn refresh_lifecycle(conn: &Connection, id: i64) -> Result<()> {
 
     let file_count: i64 = conn.query_row(
         "SELECT count(*) FROM episode_file ef
-         WHERE ef.media_item_id = ?1
+         WHERE (ef.media_item_id = ?1 AND ?2 IS NULL)
             OR ef.episode_id IN (SELECT id FROM episode
                                  WHERE media_item_id = ?1
                                    AND (?2 IS NULL OR season_number = ?2))",
@@ -487,7 +483,7 @@ fn sum_file_size(
 ) -> Result<Option<i64>> {
     let total: i64 = conn.query_row(
         "SELECT COALESCE(SUM(ef.size_bytes), 0) FROM episode_file ef
-         WHERE ef.media_item_id = ?1
+         WHERE (ef.media_item_id = ?1 AND ?2 IS NULL)
             OR ef.episode_id IN (SELECT id FROM episode
                                  WHERE media_item_id = ?1
                                    AND (?2 IS NULL OR season_number = ?2))",
@@ -542,7 +538,7 @@ pub fn quality_for_request(
                 "SELECT p.height, p.video_codec, p.audio_langs, p.subtitle_langs, p.container_format
                  FROM episode_file ef
                  LEFT JOIN media_file_probe p ON p.episode_file_id = ef.id
-                 WHERE ef.media_item_id = ?1
+                 WHERE (ef.media_item_id = ?1 AND ?2 IS NULL)
                     OR ef.episode_id IN (SELECT id FROM episode
                                          WHERE media_item_id = ?1
                                            AND (?2 IS NULL OR season_number = ?2))
@@ -630,8 +626,13 @@ pub fn to_summary(
     row: &MediaRequestRow,
     torrents: &[TorrentInfo],
 ) -> Result<MediaRequestSummary> {
+    let season = if row.kind == "series" {
+        row.season_number
+    } else {
+        None
+    };
     let release = match row.media_item_id {
-        Some(media_item_id) => latest_release(conn, media_item_id)?,
+        Some(media_item_id) => latest_release_for(conn, media_item_id, season)?,
         None => None,
     };
     Ok(MediaRequestSummary {
@@ -891,5 +892,126 @@ mod tests {
         let dl = download_for_request(Some(&release), &[]).unwrap();
         assert_eq!(dl.state, "queued");
         assert_eq!(dl.download_speed_bps, 0);
+    }
+
+    #[test]
+    fn approval_claim_has_exactly_one_winner() {
+        let conn = conn();
+        let CreateRequestOutcome::Created(id) =
+            create_request(&conn, "maya", None, &request("movie", "222", "Film")).unwrap()
+        else {
+            panic!("expected Created");
+        };
+        assert!(claim_for_approval(&conn, id, "riley").unwrap());
+        // A double click or a second admin loses the claim.
+        assert!(!claim_for_approval(&conn, id, "riley").unwrap());
+        // And a disapprove after the claim cannot flip it back.
+        assert!(!mark_disapproved(&conn, id, "riley", Some("no")).unwrap());
+        let row = get_request(&conn, id).unwrap().unwrap();
+        assert_eq!(row.status, STATUS_APPROVED);
+    }
+
+    /// A season request must not report `available` after its first file,
+    /// and files from another season must not count toward it.
+    #[test]
+    fn season_request_stays_downloading_until_that_season_is_complete() {
+        let conn = conn();
+        let CreateRequestOutcome::Created(id) =
+            create_request(&conn, "maya", None, &request("series", "555", "Show")).unwrap()
+        else {
+            panic!("expected Created");
+        };
+        conn.execute(
+            "INSERT INTO media_item (id, kind, title, tvdb_id, monitored, quality_profile_id, root_folder)
+             VALUES (20, 'series', 'Show', 555, 1, 1, '/tmp/show')",
+            [],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO episode (id, media_item_id, season_number, episode_number, monitored, has_file)
+             VALUES (1001, 20, 1, 1, 1, 0), (1002, 20, 2, 1, 1, 0), (1003, 20, 2, 2, 1, 0);",
+        )
+        .unwrap();
+        assert!(claim_for_approval(&conn, id, "riley").unwrap());
+        assert!(set_media_item(&conn, id, 20).unwrap());
+
+        // A Season 1 file does not complete a Season 2 request.
+        conn.execute(
+            "INSERT INTO episode_file (episode_id, path, size_bytes) VALUES (1001, '/tmp/show/s01e01.mkv', 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE episode SET has_file = 1 WHERE id = 1001", [])
+            .unwrap();
+        refresh_lifecycle(&conn, id).unwrap();
+        assert_eq!(
+            get_request(&conn, id).unwrap().unwrap().status,
+            STATUS_DOWNLOADING
+        );
+
+        // One of two Season 2 episodes is still not complete.
+        conn.execute(
+            "INSERT INTO episode_file (episode_id, path, size_bytes) VALUES (1002, '/tmp/show/s02e01.mkv', 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE episode SET has_file = 1 WHERE id = 1002", [])
+            .unwrap();
+        refresh_lifecycle(&conn, id).unwrap();
+        assert_eq!(
+            get_request(&conn, id).unwrap().unwrap().status,
+            STATUS_DOWNLOADING
+        );
+
+        // Both Season 2 episodes present: now it is available.
+        conn.execute(
+            "INSERT INTO episode_file (episode_id, path, size_bytes) VALUES (1003, '/tmp/show/s02e02.mkv', 10)",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE episode SET has_file = 1 WHERE id = 1003", [])
+            .unwrap();
+        refresh_lifecycle(&conn, id).unwrap();
+        assert_eq!(
+            get_request(&conn, id).unwrap().unwrap().status,
+            STATUS_AVAILABLE
+        );
+    }
+
+    #[test]
+    fn season_release_lookup_ignores_other_seasons() {
+        let conn = conn();
+        conn.execute(
+            "INSERT INTO media_item (id, kind, title, tvdb_id, monitored, quality_profile_id, root_folder)
+             VALUES (20, 'series', 'Show', 555, 1, 1, '/tmp/show')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO episode (id, media_item_id, season_number, episode_number, monitored, has_file)
+             VALUES (1001, 20, 1, 1, 1, 1), (1002, 20, 2, 1, 1, 0);",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO source (id, name, kind, base_url) VALUES (1, 'test', 'rss', 'http://x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, status, grabbed_at)
+             VALUES (1, 20, 1002, 'Show.S02E01-GOOD', 1, 'g1', 'grabbed', '2020-01-01'),
+                    (2, 20, 1001, 'Show.S01E01-OLD', 1, 'g2', 'grabbed', '2020-01-02')",
+            [],
+        )
+        .unwrap();
+
+        // Newest overall is the Season 1 release...
+        assert_eq!(latest_release_for(&conn, 20, None).unwrap().unwrap().id, 2);
+        // ...but a Season 2 request only ever sees the Season 2 release.
+        assert_eq!(
+            latest_release_for(&conn, 20, Some(2)).unwrap().unwrap().id,
+            1
+        );
     }
 }

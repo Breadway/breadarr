@@ -180,9 +180,10 @@ async fn run_daemon(config: Config) -> Result<()> {
         );
         if config.web.enabled {
             tracing::warn!(
-                "web.enabled is true but daemon.api_token is empty: direct clients are \
-                 trusted as admins while requests carrying proxy headers are not. Set an \
-                 API token before putting the web UI behind a reverse proxy."
+                "web.enabled is true but daemon.api_token is empty: the implicit-admin \
+                 shortcut is disabled while the web UI is on, so the admin API/TUI will \
+                 return 401 until a token is configured (the Jellyfin user portal still \
+                 works via sessions)"
             );
         }
     } else if !config.listen_is_loopback() {

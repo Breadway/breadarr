@@ -49,6 +49,15 @@ impl SearchItem {
     }
 }
 
+/// Canonical series metadata looked up by TVDB id: used at request approval
+/// so the library folder/title comes from TVDB, not from whatever title the
+/// requesting user typed into the request form.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeriesInfo {
+    pub name: String,
+    pub year: Option<u32>,
+}
+
 impl TvdbClient {
     pub fn new(api_key: impl Into<String>) -> Self {
         Self {
@@ -127,8 +136,47 @@ impl TvdbClient {
             .collect())
     }
 
-    pub async fn episodes(&self, series_id: &str) -> Result<Vec<EpisodeInfo>> {
+    /// Canonical name/year for a TVDB series id (`GET /series/{id}`).
+    pub async fn series_by_id(&self, series_id: &str) -> Result<SeriesInfo> {
         #[derive(Deserialize)]
+        struct Response {
+            data: Data,
+        }
+        #[derive(Deserialize)]
+        struct Data {
+            name: String,
+            #[serde(default)]
+            year: Option<serde_json::Value>,
+        }
+
+        let token = self.token().await?;
+        let resp: Response = self
+            .client
+            .get(format!("https://api4.thetvdb.com/v4/series/{series_id}"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .context("tvdb series request failed")?
+            .error_for_status()
+            .context("tvdb series returned an error status")?
+            .json()
+            .await
+            .context("tvdb series response was not valid JSON")?;
+
+        Ok(SeriesInfo {
+            name: resp.data.name,
+            // TVDB has returned `year` as both a string and a number over
+            // time, so accept either rather than lose the year on a shape
+            // change.
+            year: resp.data.year.and_then(|v| {
+                v.as_u64()
+                    .map(|n| n as u32)
+                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+            }),
+        })
+    }
+
+    pub async fn episodes(&self, series_id: &str) -> Result<Vec<EpisodeInfo>> {        #[derive(Deserialize)]
         struct EpisodesResponse {
             data: EpisodesData,
         }
