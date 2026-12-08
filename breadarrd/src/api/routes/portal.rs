@@ -49,22 +49,36 @@ pub async fn login(
     if username.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "username is required".into()));
     }
+    let throttle_key = username.to_ascii_lowercase();
+    if let Err(retry_after) = state.login_throttle.check(&throttle_key) {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            format!(
+                "too many failed sign-in attempts; retry in {} seconds",
+                retry_after.as_secs().max(1)
+            ),
+        ));
+    }
 
     let jellyfin_user = match jellyfin.authenticate_by_name(username, &req.password).await {
         Ok(user) => user,
         Err(e) => {
             let msg = e.to_string();
             if msg.contains("invalid Jellyfin username or password") {
-                // Fixed delay on a failed credential check: a cheap speed
-                // bump against online guessing, not a substitute for
-                // Jellyfin's own account protections.
+                state.login_throttle.record_failure(&throttle_key);
+                // Fixed delay on top of the shared backoff: a cheap speed
+                // bump against online guessing.
                 tokio::time::sleep(std::time::Duration::from_millis(750)).await;
-                return Err(unauthorized(&msg));
+                return Err(unauthorized("invalid Jellyfin username or password"));
             }
             tracing::warn!(error = %msg, "jellyfin authentication failed");
-            return Err((StatusCode::BAD_GATEWAY, msg));
+            return Err((
+                StatusCode::BAD_GATEWAY,
+                "could not reach Jellyfin to verify the sign-in".into(),
+            ));
         }
     };
+    state.login_throttle.record_success(&throttle_key);
 
     let is_admin = jellyfin_user.is_administrator
         || state

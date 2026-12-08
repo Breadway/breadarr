@@ -178,6 +178,13 @@ async fn run_daemon(config: Config) -> Result<()> {
             "daemon.api_token is empty; any local process can add/delete/grab via {}",
             config.daemon.listen_addr
         );
+        if config.web.enabled {
+            tracing::warn!(
+                "web.enabled is true but daemon.api_token is empty: direct clients are \
+                 trusted as admins while requests carrying proxy headers are not. Set an \
+                 API token before putting the web UI behind a reverse proxy."
+            );
+        }
     } else if !config.listen_is_loopback() {
         info!("API token auth is required (listen_addr is non-loopback)");
     }
@@ -236,6 +243,7 @@ async fn run_daemon(config: Config) -> Result<()> {
         qbit_category: config.qbit.category.clone(),
         jellyfin: jellyfin.clone(),
         sessions,
+        login_throttle: std::sync::Arc::new(session::LoginThrottle::new()),
         cycle_status: std::sync::Arc::new(std::sync::Mutex::new(api::CycleStatus::default())),
         config: config.clone(),
         background_tx: None,

@@ -19,8 +19,6 @@ pub const STATUS_PENDING: &str = "pending";
 pub const STATUS_APPROVED: &str = "approved";
 pub const STATUS_DOWNLOADING: &str = "downloading";
 pub const STATUS_AVAILABLE: &str = "available";
-pub const STATUS_DISAPPROVED: &str = "disapproved";
-pub const STATUS_CANCELLED: &str = "cancelled";
 
 /// Statuses that still represent active interest in an item: a second
 /// request for the same catalog id while one of these is open is a
@@ -230,53 +228,82 @@ pub fn cancel_request(conn: &Connection, id: i64, username: &str) -> Result<bool
     Ok(changed > 0)
 }
 
-pub fn mark_approved(
-    conn: &Connection,
-    id: i64,
-    media_item_id: i64,
-    decided_by: &str,
-) -> Result<()> {
+/// Atomically claims a pending request for approval. Returns false when
+/// somebody else already decided it (a double click, or approve racing
+/// disapprove): the caller must then do nothing and report a conflict.
+/// Claiming before the library insert is what makes the decision
+/// single-winner instead of a check-then-overwrite race.
+pub fn claim_for_approval(conn: &Connection, id: i64, decided_by: &str) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE media_request
+         SET status = 'approved', decided_by = ?1, decided_at = ?2, updated_at = ?2
+         WHERE id = ?3 AND status = 'pending'",
+        params![decided_by, now(), id],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Undoes [`claim_for_approval`] when the library insert failed, so the
+/// request can be retried instead of being stranded as approved with no
+/// media item.
+pub fn release_approval_claim(conn: &Connection, id: i64) -> Result<()> {
     conn.execute(
         "UPDATE media_request
-         SET status = 'approved', media_item_id = ?1, decided_by = ?2,
-             decided_at = ?3, updated_at = ?3
-         WHERE id = ?4",
-        params![media_item_id, decided_by, now(), id],
+         SET status = 'pending', decided_by = NULL, decided_at = NULL, updated_at = ?1
+         WHERE id = ?2 AND status = 'approved' AND media_item_id IS NULL",
+        params![now(), id],
     )?;
     Ok(())
 }
 
+/// Links the claimed request to the library item approval created.
+pub fn set_media_item(conn: &Connection, id: i64, media_item_id: i64) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE media_request SET media_item_id = ?1, updated_at = ?2
+         WHERE id = ?3 AND status = 'approved'",
+        params![media_item_id, now(), id],
+    )?;
+    Ok(changed == 1)
+}
+
+/// Only a still-pending request can be disapproved, and a missing reason
+/// never erases an earlier note.
 pub fn mark_disapproved(
     conn: &Connection,
     id: i64,
     decided_by: &str,
     reason: Option<&str>,
-) -> Result<()> {
-    conn.execute(
+) -> Result<bool> {
+    let changed = conn.execute(
         "UPDATE media_request
          SET status = 'disapproved', decided_by = ?1, decided_at = ?2,
-             admin_note = ?3, updated_at = ?2
-         WHERE id = ?4",
+             admin_note = COALESCE(?3, admin_note), updated_at = ?2
+         WHERE id = ?4 AND status = 'pending'",
         params![decided_by, now(), reason, id],
     )?;
-    Ok(())
+    Ok(changed == 1)
 }
 
 /// Records the search outcome after an approval's background search-now
-/// finishes: attaches the newest release (if one was grabbed) and moves the
-/// request into `downloading`. A search that found nothing leaves the
-/// request `approved` with an explanatory note instead of pretending it's
-/// downloading.
+/// finishes: attaches the newest release in this request's scope (if one was
+/// grabbed) and moves the request into `downloading`. A search that found
+/// nothing leaves the request `approved` with an explanatory note instead of
+/// pretending it's downloading.
 pub fn record_search_outcome(
     conn: &Connection,
     id: i64,
     media_item_id: i64,
     grabbed: usize,
 ) -> Result<()> {
-    let release = latest_release(conn, media_item_id)?;
+    let row = get_request(conn, id)?;
+    let season = row
+        .as_ref()
+        .filter(|r| r.kind == "series")
+        .and_then(|r| r.season_number);
+    let release = latest_release_for(conn, media_item_id, season)?;
     let timestamp = now();
-    match (&release, grabbed) {
-        (Some(r), _) if r.status != "failed" => {
+    match &release {
+        Some(r) if r.status != "failed" => {
             conn.execute(
                 "UPDATE media_request
                  SET status = 'downloading', release_id = ?1, updated_at = ?2
@@ -284,7 +311,7 @@ pub fn record_search_outcome(
                 params![r.id, timestamp, id],
             )?;
         }
-        _ => {
+        _ if grabbed == 0 => {
             conn.execute(
                 "UPDATE media_request
                  SET admin_note = COALESCE(admin_note, 'Search found no candidate yet; the backlog cycle will keep retrying'),
@@ -293,33 +320,62 @@ pub fn record_search_outcome(
                 params![timestamp, id],
             )?;
         }
+        _ => {}
     }
     refresh_lifecycle(conn, id)
 }
 
 pub fn latest_release(conn: &Connection, media_item_id: i64) -> Result<Option<ReleaseRow>> {
-    Ok(conn
-        .query_row(
-            "SELECT id, raw_title, score, status, torrent_hash
-             FROM release WHERE media_item_id = ?1 ORDER BY id DESC LIMIT 1",
-            params![media_item_id],
-            |row| {
-                Ok(ReleaseRow {
-                    id: row.get(0)?,
-                    raw_title: row.get(1)?,
-                    score: row.get(2)?,
-                    status: row.get(3)?,
-                    torrent_hash: row.get(4)?,
-                })
-            },
-        )
-        .optional()?)
+    latest_release_for(conn, media_item_id, None)
+}
+
+/// Newest release for a media item, optionally restricted to one season (a
+/// season-scoped request must not display a different season's grabbed
+/// release, speed, or quality). A release counts for the season when it is a
+/// season pack for it or was grabbed for one of its episodes.
+pub fn latest_release_for(
+    conn: &Connection,
+    media_item_id: i64,
+    season: Option<i64>,
+) -> Result<Option<ReleaseRow>> {
+    let map = |row: &rusqlite::Row<'_>| {
+        Ok(ReleaseRow {
+            id: row.get(0)?,
+            raw_title: row.get(1)?,
+            score: row.get(2)?,
+            status: row.get(3)?,
+            torrent_hash: row.get(4)?,
+        })
+    };
+    Ok(match season {
+        Some(season) => conn
+            .query_row(
+                "SELECT id, raw_title, score, status, torrent_hash
+                 FROM release
+                 WHERE media_item_id = ?1
+                   AND (season_number = ?2
+                        OR episode_id IN (SELECT id FROM episode
+                                          WHERE media_item_id = ?1 AND season_number = ?2))
+                 ORDER BY id DESC LIMIT 1",
+                params![media_item_id, season],
+                map,
+            )
+            .optional()?,
+        None => conn
+            .query_row(
+                "SELECT id, raw_title, score, status, torrent_hash
+                 FROM release WHERE media_item_id = ?1 ORDER BY id DESC LIMIT 1",
+                params![media_item_id],
+                map,
+            )
+            .optional()?,
+    })
 }
 
 /// Moves an `approved`/`downloading` request along based on what the library
-/// actually shows now: a tracked file means `available`, a live release
-/// means `downloading`. Only ever upgrades a status, never resurrects a
-/// disapproved/cancelled one.
+/// actually shows now, scoped to what was requested: a season request is
+/// only `available` when that season is complete, not after its first file.
+/// Only ever upgrades a status, never resurrects a disapproved/cancelled one.
 pub fn refresh_lifecycle(conn: &Connection, id: i64) -> Result<()> {
     let Some(row) = get_request(conn, id)? else {
         return Ok(());
@@ -330,25 +386,54 @@ pub fn refresh_lifecycle(conn: &Connection, id: i64) -> Result<()> {
     let Some(media_item_id) = row.media_item_id else {
         return Ok(());
     };
+    let season = if row.kind == "series" {
+        row.season_number
+    } else {
+        None
+    };
+    let release = latest_release_for(conn, media_item_id, season)?;
 
     let file_count: i64 = conn.query_row(
         "SELECT count(*) FROM episode_file ef
          WHERE ef.media_item_id = ?1
-            OR ef.episode_id IN (SELECT id FROM episode WHERE media_item_id = ?1)",
-        params![media_item_id],
+            OR ef.episode_id IN (SELECT id FROM episode
+                                 WHERE media_item_id = ?1
+                                   AND (?2 IS NULL OR season_number = ?2))",
+        params![media_item_id, season],
         |row| row.get(0),
     )?;
-    let release = latest_release(conn, media_item_id)?;
 
-    let (new_status, release_id): (String, Option<i64>) = if file_count > 0 {
-        (STATUS_AVAILABLE.to_string(), release.as_ref().map(|r| r.id))
+    let scope_complete = if row.kind == "movie" {
+        file_count > 0
+    } else {
+        let (total, missing): (i64, i64) = conn.query_row(
+            "SELECT count(*),
+                    COALESCE(SUM(CASE WHEN monitored = 1 AND has_file = 0 THEN 1 ELSE 0 END), 0)
+             FROM episode
+             WHERE media_item_id = ?1 AND (?2 IS NULL OR season_number = ?2)",
+            params![media_item_id, season],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        total > 0 && missing == 0
+    };
+
+    let (new_status, release_id): (String, Option<i64>) = if scope_complete {
+        (
+            STATUS_AVAILABLE.to_string(),
+            release.as_ref().map(|r| r.id).or(row.release_id),
+        )
+    } else if file_count > 0 {
+        (
+            STATUS_DOWNLOADING.to_string(),
+            release.as_ref().map(|r| r.id).or(row.release_id),
+        )
     } else if let Some(r) = &release {
-        if r.status == "imported" || r.status == "upgraded" {
-            (STATUS_AVAILABLE.to_string(), Some(r.id))
-        } else if r.status == "grabbed" || r.status == "downloading" {
-            (STATUS_DOWNLOADING.to_string(), Some(r.id))
-        } else {
-            (row.status.clone(), row.release_id)
+        match r.status.as_str() {
+            "grabbed" | "downloading" => (STATUS_DOWNLOADING.to_string(), Some(r.id)),
+            // A failed grab must not leave the request claiming it is still
+            // downloading: back to approved so the UI can explain and retry.
+            "failed" => (STATUS_APPROVED.to_string(), Some(r.id)),
+            _ => (row.status.clone(), Some(r.id)),
         }
     } else {
         (row.status.clone(), row.release_id)
@@ -395,12 +480,18 @@ fn codec_label(codec: crate::parser::Codec) -> &'static str {
     }
 }
 
-fn sum_file_size(conn: &Connection, media_item_id: i64) -> Result<Option<i64>> {
+fn sum_file_size(
+    conn: &Connection,
+    media_item_id: i64,
+    season: Option<i64>,
+) -> Result<Option<i64>> {
     let total: i64 = conn.query_row(
         "SELECT COALESCE(SUM(ef.size_bytes), 0) FROM episode_file ef
          WHERE ef.media_item_id = ?1
-            OR ef.episode_id IN (SELECT id FROM episode WHERE media_item_id = ?1)",
-        params![media_item_id],
+            OR ef.episode_id IN (SELECT id FROM episode
+                                 WHERE media_item_id = ?1
+                                   AND (?2 IS NULL OR season_number = ?2))",
+        params![media_item_id, season],
         |row| row.get(0),
     )?;
     Ok((total > 0).then_some(total))
@@ -424,8 +515,13 @@ pub fn quality_for_request(
     conn: &Connection,
     row: &MediaRequestRow,
 ) -> Result<Option<RequestQuality>> {
+    let season = if row.kind == "series" {
+        row.season_number
+    } else {
+        None
+    };
     let release = match row.media_item_id {
-        Some(media_item_id) => latest_release(conn, media_item_id)?,
+        Some(media_item_id) => latest_release_for(conn, media_item_id, season)?,
         None => None,
     };
     let mut quality = RequestQuality::default();
@@ -438,7 +534,7 @@ pub fn quality_for_request(
         quality.container = parsed.container.clone();
     }
     if let Some(media_item_id) = row.media_item_id {
-        if let Some(size) = sum_file_size(conn, media_item_id)? {
+        if let Some(size) = sum_file_size(conn, media_item_id, season)? {
             quality.size_bytes = Some(size);
         }
         let probe: Option<ProbeQuality> = conn
@@ -447,9 +543,11 @@ pub fn quality_for_request(
                  FROM episode_file ef
                  LEFT JOIN media_file_probe p ON p.episode_file_id = ef.id
                  WHERE ef.media_item_id = ?1
-                    OR ef.episode_id IN (SELECT id FROM episode WHERE media_item_id = ?1)
+                    OR ef.episode_id IN (SELECT id FROM episode
+                                         WHERE media_item_id = ?1
+                                           AND (?2 IS NULL OR season_number = ?2))
                  ORDER BY ef.id DESC LIMIT 1",
-                params![media_item_id],
+                params![media_item_id, season],
                 |row| {
                     Ok(ProbeQuality {
                         height: row.get(0)?,
@@ -503,7 +601,7 @@ pub fn download_for_request(
                 state: t.state.clone(),
                 progress: t.progress,
                 download_speed_bps: t.dlspeed.max(0) as u64,
-                eta_secs: (t.eta > 0).then_some(t.eta as u64),
+                eta_secs: (t.eta > 0 && t.eta < 8_640_000).then_some(t.eta as u64),
                 size_bytes: (t.size > 0).then_some(t.size),
                 downloaded_bytes: (t.downloaded > 0).then_some(t.downloaded),
                 seeders: Some(t.num_seeds.max(t.seeds)).filter(|&n| n > 0),
@@ -653,7 +751,8 @@ mod tests {
             [],
         )
         .unwrap();
-        mark_approved(&conn, id, 7, "riley").unwrap();
+        assert!(claim_for_approval(&conn, id, "riley").unwrap());
+        assert!(set_media_item(&conn, id, 7).unwrap());
         assert!(!cancel_request(&conn, id, "maya").unwrap());
     }
 
@@ -679,9 +778,9 @@ mod tests {
         else {
             panic!("expected Created");
         };
-        mark_disapproved(&conn, id, "riley", Some("wait for BluRay")).unwrap();
+        assert!(mark_disapproved(&conn, id, "riley", Some("wait for BluRay")).unwrap());
         let row = get_request(&conn, id).unwrap().unwrap();
-        assert_eq!(row.status, STATUS_DISAPPROVED);
+        assert_eq!(row.status, "disapproved");
         assert_eq!(row.admin_note.as_deref(), Some("wait for BluRay"));
         let decided_by: Option<String> = conn
             .query_row(
@@ -708,7 +807,8 @@ mod tests {
         else {
             panic!("expected Created");
         };
-        mark_approved(&conn, id, 9, "riley").unwrap();
+        assert!(claim_for_approval(&conn, id, "riley").unwrap());
+        assert!(set_media_item(&conn, id, 9).unwrap());
         conn.execute(
             "INSERT INTO episode_file (episode_id, media_item_id, path, size_bytes)
              VALUES (NULL, 9, '/tmp/owned.mkv', 123)",
@@ -747,7 +847,8 @@ mod tests {
         else {
             panic!("expected Created");
         };
-        mark_approved(&conn, id, 9, "riley").unwrap();
+        assert!(claim_for_approval(&conn, id, "riley").unwrap());
+        assert!(set_media_item(&conn, id, 9).unwrap());
         let row = get_request(&conn, id).unwrap().unwrap();
         let quality = quality_for_request(&conn, &row).unwrap().expect("quality");
         assert_eq!(quality.resolution.as_deref(), Some("1080p"));

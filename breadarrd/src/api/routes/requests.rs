@@ -16,7 +16,94 @@ use crate::qbit::TorrentInfo;
 use crate::requests as request_store;
 
 fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
-    (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+    // Log the real error (SQL, paths, anyhow chain) server-side; clients get
+    // a generic message instead of internal detail.
+    tracing::error!(error = %e, "request API error");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal error".to_string(),
+    )
+}
+
+/// Rejects malformed catalog fields up front so the store never has to
+/// classify its own errors, and normalizes what the client sent: the server
+/// owns `scope` (derived from `season_number`) rather than trusting display
+/// text from the browser.
+fn normalize_create(
+    mut req: CreateMediaRequest,
+) -> Result<CreateMediaRequest, (StatusCode, String)> {
+    let bad = |msg: &str| (StatusCode::BAD_REQUEST, msg.to_string());
+    req.kind = req.kind.trim().to_ascii_lowercase();
+    if req.kind != "series" && req.kind != "movie" {
+        return Err(bad("kind must be series or movie"));
+    }
+    req.external_id = req.external_id.trim().to_string();
+    if req.external_id.is_empty()
+        || req.external_id.len() > 32
+        || !req.external_id.chars().all(|c| c.is_ascii_digit())
+    {
+        return Err(bad("external_id must be a numeric TVDB/TMDB id"));
+    }
+    req.title = req.title.trim().to_string();
+    let title_len = req.title.chars().count();
+    if title_len == 0 || title_len > 200 {
+        return Err(bad("title must be 1-200 characters"));
+    }
+    if let Some(year) = req.year {
+        if !(1900..=2100).contains(&year) {
+            return Err(bad("year must be between 1900 and 2100"));
+        }
+    }
+    req.note = req
+        .note
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty());
+    if req.note.as_deref().is_some_and(|n| n.chars().count() > 1000) {
+        return Err(bad("note must be at most 1000 characters"));
+    }
+    if req.kind == "movie" {
+        req.season_number = None;
+    }
+    if let Some(season) = req.season_number {
+        if !(1..=1000).contains(&season) {
+            return Err(bad("season_number must be between 1 and 1000"));
+        }
+    }
+    req.scope = match (req.kind.as_str(), req.season_number) {
+        ("movie", _) => "Movie".to_string(),
+        (_, Some(season)) => format!("Season {season}"),
+        _ => "All seasons".to_string(),
+    };
+    Ok(req)
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Json(req): Json<CreateMediaRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, String)> {
+    let req = normalize_create(req)?;
+    let conn = state.conn.lock().await;
+    let outcome = request_store::create_request(
+        &conn,
+        &principal.display_name(),
+        principal.jellyfin_user_id(),
+        &req,
+    );
+    match outcome {
+        Ok(request_store::CreateRequestOutcome::Created(id)) => {
+            Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": id }))))
+        }
+        Ok(request_store::CreateRequestOutcome::DuplicateActive(id)) => Err((
+            StatusCode::CONFLICT,
+            format!("a request for this title is already open (id {id})"),
+        )),
+        Ok(request_store::CreateRequestOutcome::InLibrary(id)) => Err((
+            StatusCode::CONFLICT,
+            format!("this title is already in the library (media_item {id})"),
+        )),
+        Err(e) => Err(internal(e)),
+    }
 }
 
 fn not_found(id: i64) -> (StatusCode, String) {
@@ -91,8 +178,19 @@ pub async fn list(
 /// admin note is the only free text from outside the requester.
 pub async fn feed(
     State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
 ) -> Result<Json<Vec<MediaRequestSummary>>, (StatusCode, String)> {
-    Ok(Json(summaries_for(&state, None).await?))
+    let mut summaries = summaries_for(&state, None).await?;
+    if !principal.is_admin() {
+        // Disapproval reasons are admin-to-requester text, not household
+        // reading: only the requester keeps their own note.
+        for summary in &mut summaries {
+            if Some(summary.username.as_str()) != principal.username() {
+                summary.admin_note = None;
+            }
+        }
+    }
+    Ok(Json(summaries))
 }
 
 pub async fn detail(
@@ -106,7 +204,8 @@ pub async fn detail(
         .map_err(internal)?
         .ok_or_else(|| not_found(id))?;
     if !principal.is_admin() && Some(row.username.as_str()) != principal.username() {
-        return Err((StatusCode::FORBIDDEN, "not your request".into()));
+        // 404, not 403: a non-owner must not learn that an id exists.
+        return Err(not_found(id));
     }
     request_store::refresh_lifecycle(&conn, id).map_err(internal)?;
     let fresh = request_store::get_request(&conn, id)
@@ -115,41 +214,6 @@ pub async fn detail(
     Ok(Json(
         request_store::to_summary(&conn, &fresh, &torrents).map_err(internal)?,
     ))
-}
-
-pub async fn create(
-    State(state): State<AppState>,
-    Extension(principal): Extension<Principal>,
-    Json(req): Json<CreateMediaRequest>,
-) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, String)> {
-    let conn = state.conn.lock().await;
-    let outcome = request_store::create_request(
-        &conn,
-        &principal.display_name(),
-        principal.jellyfin_user_id(),
-        &req,
-    );
-    match outcome {
-        Ok(request_store::CreateRequestOutcome::Created(id)) => {
-            Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": id }))))
-        }
-        Ok(request_store::CreateRequestOutcome::DuplicateActive(id)) => Err((
-            StatusCode::CONFLICT,
-            format!("a request for this title is already open (id {id})"),
-        )),
-        Ok(request_store::CreateRequestOutcome::InLibrary(id)) => Err((
-            StatusCode::CONFLICT,
-            format!("this title is already in the library (media_item {id})"),
-        )),
-        Err(e) => {
-            let msg = e.to_string();
-            if msg.contains("must") {
-                Err((StatusCode::BAD_REQUEST, msg))
-            } else {
-                Err(internal(msg))
-            }
-        }
-    }
 }
 
 pub async fn cancel(
@@ -179,7 +243,12 @@ pub async fn cancel(
             ),
         ));
     }
-    request_store::cancel_request(&conn, id, username).map_err(internal)?;
+    if !request_store::cancel_request(&conn, id, username).map_err(internal)? {
+        return Err((
+            StatusCode::CONFLICT,
+            "request is no longer pending".into(),
+        ));
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -202,6 +271,15 @@ pub async fn approve(
             format!("request is already {}", row.status),
         ));
     }
+    if row.external_id.parse::<i64>().is_err() {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "request has a non-numeric TVDB/TMDB id".into(),
+        ));
+    }
+    // Clamp a legacy/hand-edited year rather than letting `as u32` wrap a
+    // negative value into 4294967295.
+    let year = row.year.filter(|y| (1900..=2100).contains(y)).map(|y| y as u32);
 
     let category_root = if row.kind == "series" {
         state.config.default_root_folder()
@@ -227,6 +305,8 @@ pub async fn approve(
         }
     };
 
+    let conflict = || (StatusCode::CONFLICT, "request was already decided".to_string());
+
     let media_item_id = match row.kind.as_str() {
         "series" => {
             let Some(tvdb) = &state.tvdb else {
@@ -235,10 +315,13 @@ pub async fn approve(
                     "tvdb.api_key is not configured".into(),
                 ));
             };
-            let episodes = tvdb
-                .episodes(&row.external_id)
-                .await
-                .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
+            let episodes = tvdb.episodes(&row.external_id).await.map_err(|e| {
+                tracing::warn!(error = %e, request_id = id, "TVDB episode fetch failed");
+                (
+                    StatusCode::BAD_GATEWAY,
+                    "could not fetch series metadata from TVDB".to_string(),
+                )
+            })?;
             // Recover TVDB aliases exactly like the add-media handler does:
             // English and original-language releases both need to match.
             let mut aliases: Vec<String> = Vec::new();
@@ -258,18 +341,32 @@ pub async fn approve(
                     }
                 }
             }
+
             let conn = state.conn.lock().await;
-            let media_item_id = metadata::insert_series(
+            // Claim before inserting: a second Approve (or an Approve racing
+            // a Disapprove) loses here instead of running the whole pipeline
+            // twice or resurrecting a rejected request.
+            if !request_store::claim_for_approval(&conn, id, &principal.display_name())
+                .map_err(internal)?
+            {
+                return Err(conflict());
+            }
+            let media_item_id = match metadata::insert_series(
                 &conn,
                 &row.external_id,
                 &row.title,
-                row.year.map(|y| y as u32),
+                year,
                 &aliases,
                 &root_folder,
                 1,
                 &episodes,
-            )
-            .map_err(internal)?;
+            ) {
+                Ok(media_item_id) => media_item_id,
+                Err(e) => {
+                    let _ = request_store::release_approval_claim(&conn, id);
+                    return Err(internal(e));
+                }
+            };
             if !already_tracked {
                 if let Some(season) = row.season_number {
                     conn.execute(
@@ -284,19 +381,36 @@ pub async fn approve(
                     .map_err(internal)?;
                 }
             }
+            if !request_store::set_media_item(&conn, id, media_item_id).map_err(internal)? {
+                return Err(conflict());
+            }
             media_item_id
         }
         "movie" => {
             let conn = state.conn.lock().await;
-            metadata::insert_movie(
+            if !request_store::claim_for_approval(&conn, id, &principal.display_name())
+                .map_err(internal)?
+            {
+                return Err(conflict());
+            }
+            let media_item_id = match metadata::insert_movie(
                 &conn,
                 &row.external_id,
                 &row.title,
-                row.year.map(|y| y as u32),
+                year,
                 &root_folder,
                 2,
-            )
-            .map_err(internal)?
+            ) {
+                Ok(media_item_id) => media_item_id,
+                Err(e) => {
+                    let _ = request_store::release_approval_claim(&conn, id);
+                    return Err(internal(e));
+                }
+            };
+            if !request_store::set_media_item(&conn, id, media_item_id).map_err(internal)? {
+                return Err(conflict());
+            }
+            media_item_id
         }
         other => {
             return Err((
@@ -305,12 +419,6 @@ pub async fn approve(
             ))
         }
     };
-
-    {
-        let conn = state.conn.lock().await;
-        request_store::mark_approved(&conn, id, media_item_id, &principal.display_name())
-            .map_err(internal)?;
-    }
 
     spawn_search_after_approval(state, id, media_item_id);
     Ok(StatusCode::NO_CONTENT)
@@ -372,16 +480,27 @@ pub async fn disapprove(
     let row = request_store::get_request(&conn, id)
         .map_err(internal)?
         .ok_or_else(|| not_found(id))?;
-    if matches!(
-        row.status.as_str(),
-        request_store::STATUS_DISAPPROVED | request_store::STATUS_CANCELLED
-    ) {
+    if row.status != request_store::STATUS_PENDING {
+        // Disapproving a downloading/available request would only relabel it:
+        // the torrent and monitored library item would keep going. Only the
+        // still-undecided request can be rejected here.
         return Err((
             StatusCode::CONFLICT,
-            format!("request is already {}", row.status),
+            format!("request is {}, only pending requests can be disapproved", row.status),
         ));
     }
-    request_store::mark_disapproved(&conn, id, &principal.display_name(), req.reason.as_deref())
-        .map_err(internal)?;
+    if !request_store::mark_disapproved(
+        &conn,
+        id,
+        &principal.display_name(),
+        req.reason.as_deref(),
+    )
+    .map_err(internal)?
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "request was already decided".into(),
+        ));
+    }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -152,6 +152,7 @@ verify_sample_secs = 20.0
 #   /request   Jellyfin-backed user request portal
 # Sign-in for the portal verifies credentials against jellyfin.base_url
 # above; breadarr stores no password, only an in-memory session cookie.
+# Off by default: set true to enable the user portal.
 enabled = true
 # Extra Jellyfin usernames treated as breadarr admins. Jellyfin's own
 # IsAdministrator policy already grants admin; this is for household

@@ -229,7 +229,7 @@
       position: fixed; bottom: var(--space-lg); right: var(--space-lg);
       background: var(--surface-elevated); border: 1px solid var(--accent); color: var(--on-surface);
       padding: var(--space-md) var(--space-lg); border-radius: var(--radius-primary);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); z-index: 200; display: none; max-width: 420px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); z-index: 90; display: none; max-width: 420px;
     }
     .toast.show { display: block; }
     .toast.error { border-color: var(--status-err); }
@@ -254,7 +254,23 @@
         padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
         gap: var(--space-md);
       }
-      .portal-header .theme-swatches { display: none; }
+      /* One scrollable nav row instead of a three-line wrap: the header
+         was eating a fifth of a small phone's height. */
+      .portal-nav {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .portal-nav::-webkit-scrollbar { display: none; }
+      .portal-tab { flex: 0 0 auto; white-space: nowrap; }
+      /* Bigger hit area without growing the visible colour dot. */
+      .theme-swatch {
+        width: 34px; height: 34px;
+        background-clip: content-box;
+        padding: 6px;
+        box-sizing: border-box;
+      }
       .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
       .discover-grid { grid-template-columns: 1fr; }
       .request-card, .media-card { padding: var(--space-md); }
@@ -380,7 +396,12 @@
         opts.body = JSON.stringify(opts.body);
         opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
       }
-      const res = await fetch(path, opts);
+      let res;
+      try {
+        res = await fetch(path, opts);
+      } catch (_) {
+        throw new Error("Can't reach the server - check your connection.");
+      }
       if (res.status === 401 && !path.startsWith('/portal/auth/login')) {
         state.signedIn = false;
         throw new Error('Please sign in again.');
@@ -407,6 +428,8 @@
       myRequests: [],
       feedRequests: [],
       lastError: '',
+      actionError: '',
+      modalOpener: null,
       requestTarget: null,
       requestScopeMode: 'all',
       requestSeason: 1
@@ -569,9 +592,18 @@
     function downloadBlock(r) {
       const d = r.download;
       if (!d) return '';
-      const pct = Math.round((d.progress || 0) * 100);
       const active = r.status === 'downloading' || r.status === 'approved';
       if (!active) return '';
+      const pct = Math.round((d.progress || 0) * 100);
+      // A failed grab is not a 0% download: say what happened instead of
+      // drawing an empty progress bar with "0 B/s, ETA ?".
+      if (d.state === 'failed') {
+        return `<div class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</div>`;
+      }
+      // Nothing is transferring yet (queued/searching): no meter to show.
+      if (pct <= 0 && !d.download_speed_bps) {
+        return `<div class="dim mono">${escHtml(d.state)}</div>`;
+      }
       return `
         <div style="display:flex; flex-direction:column; gap:6px;">
           <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
@@ -734,6 +766,11 @@
         </header>
         <main class="portal-main">
           ${state.lastError ? `<div class="pill-badge pill-err" style="width:100%; padding:8px 12px;">${escHtml(state.lastError)}</div>` : ''}
+          ${state.actionError ? `
+            <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
+              <span>${escHtml(state.actionError)}</span>
+              <button class="btn secondary" onclick="state.actionError=''; render();">Dismiss</button>
+            </div>` : ''}
           ${content}
         </main>
       `;
@@ -750,26 +787,29 @@
       if (!confirm('Cancel this request?')) return;
       try {
         await api('/requests/' + id + '/cancel', { method: 'POST' });
+        state.actionError = '';
         toast('Request cancelled');
         await refreshRequests();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
     }
 
     async function approveRequest(id) {
       try {
         await api('/requests/' + id + '/approve', { method: 'POST' });
+        state.actionError = '';
         toast('Approved: added to the library and search dispatched');
         await refreshRequests();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
     }
 
     async function disapproveRequest(id) {
       const reason = prompt('Reason (shown to the requester, optional):') || '';
       try {
         await api('/requests/' + id + '/disapprove', { method: 'POST', body: { reason } });
+        state.actionError = '';
         toast('Request disapproved');
         await refreshRequests();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
     }
 
     let searchDebounce = null;
@@ -786,8 +826,10 @@
       render();
       try {
         state.searchResults = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        state.actionError = '';
       } catch (e) {
         state.searchResults = [];
+        state.actionError = e.message;
         toast(e.message, true);
       }
       state.searchLoading = false;
@@ -802,6 +844,7 @@
     }
 
     function openRequestModal(kind, externalId, title, year) {
+      state.modalOpener = document.activeElement;
       state.requestTarget = { kind, external_id: externalId, title, year };
       state.requestScopeMode = 'all';
       state.requestSeason = 1;
@@ -809,6 +852,11 @@
       document.getElementById('req-modal-sub').textContent = 'Requesting as @' + (state.currentUser ? state.currentUser.username : '?') + ' (Jellyfin)';
       renderRequestModalBody();
       document.getElementById('request-modal').classList.add('open');
+      // Move focus into the sheet: otherwise Tab walks the page behind it.
+      setTimeout(() => {
+        const first = document.querySelector('#request-modal input, #request-modal select, #request-modal button');
+        if (first) first.focus();
+      }, 0);
     }
 
     function renderRequestModalBody() {
@@ -846,8 +894,14 @@
     }
 
     function closeRequestModal() {
-      document.getElementById('request-modal').classList.remove('open');
+      const modal = document.getElementById('request-modal');
+      if (!modal.classList.contains('open')) return;
+      modal.classList.remove('open');
       state.requestTarget = null;
+      if (state.modalOpener && state.modalOpener.focus) {
+        state.modalOpener.focus();
+      }
+      state.modalOpener = null;
     }
 
     async function submitRequest() {
@@ -876,7 +930,26 @@
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeRequestModal();
+      const modal = document.querySelector('.modal-backdrop.open .modal');
+      if (e.key === 'Escape') {
+        closeRequestModal();
+        return;
+      }
+      // Keep Tab inside an open sheet.
+      if (e.key === 'Tab' && modal) {
+        const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href]'))
+          .filter(el => !el.disabled && el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     });
 
     uiReady = true;

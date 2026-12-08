@@ -31,3 +31,8 @@ nix.workspace = true
 # of its own to dynamically link against. Also means the shipped binary no
 # longer depends on the target system's OpenSSL version at all.
 openssl-sys = { version = "0.9", features = ["vendored"] }
+
+[dev-dependencies]
+# Only for `tower::ServiceExt::oneshot` in the API auth tests; already in the
+# dependency graph through axum.
+tower = { version = "0.5", features = ["util"] }

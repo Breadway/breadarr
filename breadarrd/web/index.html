@@ -75,7 +75,7 @@
     .nav-section-header {
       padding: var(--space-sm) var(--space-md) var(--space-xs);
       font-size: var(--font-size-secondary); font-weight: 700;
-      text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint);
+      text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
     }
     .nav-list { display: flex; flex-direction: column; gap: var(--space-xs); }
     .nav-item {
@@ -229,6 +229,8 @@
       background-color: rgba(216,216,216,0.28); border: none; padding: 2px;
       cursor: pointer; flex-shrink: 0;
     }
+    /* Expands the touch target to ~34px without changing the visible pill. */
+    .switch::after { content: ""; position: absolute; inset: -6px -2px; }
     .switch.checked { background-color: var(--accent); }
     .switch-knob { width: 18px; height: 18px; border-radius: var(--radius-pill); background-color: var(--on-surface); transition: transform 0.15s ease; }
     .switch.checked .switch-knob { transform: translateX(16px); background-color: var(--on-accent); }
@@ -238,6 +240,10 @@
       display: none; align-items: center; justify-content: center;
       padding: var(--space-xl); z-index: 100;
     }
+    /* Hidden on desktop; shown by the <=900px rules so phone users can still
+       reach the theme switcher and the API-token dialog (the sidebar footer
+       is hidden there). */
+    .mobile-only { display: none; }
     .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); color: var(--on-surface);
@@ -261,6 +267,7 @@
     .status-feedback { color: var(--accent); font-weight: 700; }
 
     @media (max-width: 900px) {
+      .mobile-only { display: inline-flex; }
       .app-shell {
         grid-template-columns: 1fr;
         grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -307,6 +314,9 @@
 
     @media (max-width: 640px) {
       .page-title { font-size: 16px; }
+      .mobile-only { display: inline-flex; }
+      .topbar-right { width: 100%; flex-shrink: 1; }
+      .topbar-left { width: 100%; }
       /* One horizontal nav strip instead of three stacked rows: the
          section wrappers become a single flex line via display:contents. */
       .sidebar > div:nth-child(2) {
@@ -455,6 +465,8 @@
         <span class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" style="cursor:pointer;" onclick="switchTab('health')">cycles: ?</span>
       </div>
       <div class="topbar-right">
+        <button class="btn secondary mobile-only" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
+        <button class="btn secondary mobile-only" onclick="openAuthModal()" title="API bearer token">Auth</button>
         <button class="btn secondary" onclick="refresh()" title="Refresh (R)">Refresh</button>
         <button class="btn secondary" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
         <a class="btn secondary" href="/request" style="text-decoration:none;">User Portal</a>
@@ -573,6 +585,13 @@
     applyPalette(currentPalette);
     document.querySelectorAll('.theme-swatch').forEach(b => b.addEventListener('click', () => applyPalette(b.dataset.palette)));
 
+    function cyclePalette() {
+      const keys = Object.keys(PALETTES);
+      const next = keys[(keys.indexOf(currentPalette) + 1) % keys.length];
+      applyPalette(next);
+      setStatus('bread-theme: ' + PALETTES[next].label);
+    }
+
     function escHtml(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -599,7 +618,25 @@
       if (secs >= 60) return Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
       return secs + 's';
     }
-    function fmtDate(s) { return s ? String(s).replace('T', ' ').replace('Z', ' UTC') : ''; }
+    function fmtDate(s) {
+      if (!s) return '';
+      // Rust timestamps carry nanoseconds: drop the fraction for display.
+      return String(s).replace('T', ' ').replace(/\.\d+/, '').replace('Z', ' UTC');
+    }
+
+    /// Turn a `#[derive(Debug)]` stats string like
+    /// `ImportStats { imported: 0, remuxed: 1, skipped_incomplete: 2 }`
+    /// into readable text. Anything that isn't that shape is passed through.
+    function fmtCycleDetail(detail) {
+      if (!detail) return 'not run yet';
+      const m = detail.match(/^(\w+) \{ (.*) \}$/s);
+      if (!m) return detail;
+      const fields = m[2]
+        .split(', ')
+        .map(kv => kv.replace(/: /, ' ').replace(/_/g, ' '))
+        .join(' \u00b7 ');
+      return fields || m[1];
+    }
 
     let statusTimer = null;
     function setStatus(msg) {
@@ -621,12 +658,16 @@
       libraryQuery: '',
       detailId: null,
       detail: null,
+      detailError: '',
       roots: null,
       addQuery: '',
       addResults: [],
+      addError: '',
       requests: [],
       requestsFilter: 'all',
+      requestErrors: {},
       disapproveTargetId: null,
+      disapproveReasonDraft: '',
       calendar: [],
       review: [],
       stuck: null,
@@ -657,10 +698,21 @@
         opts.body = JSON.stringify(opts.body);
         opts.headers['Content-Type'] = 'application/json';
       }
-      const res = await fetch(path, opts);
+      let res;
+      try {
+        res = await fetch(path, opts);
+      } catch (_) {
+        throw new Error("Can't reach the server - check your connection.");
+      }
       if (res.status === 401) {
         openAuthModal();
         throw new Error('unauthorized: enter the daemon API token');
+      }
+      if (res.status === 403) {
+        // A valid but non-admin portal session: the only fix from here is
+        // an admin account or a bearer token.
+        openAuthModal();
+        throw new Error('administrator access required');
       }
       if (!res.ok) {
         const text = (await res.text()).trim();
@@ -687,13 +739,33 @@
       closeAuthModal();
       checkDaemon();
     }
+    let modalOpener = null;
+    function openModalEl(id) {
+      modalOpener = document.activeElement;
+      document.getElementById(id).classList.add('open');
+      // Focus the first control so keyboard users land inside the dialog;
+      // the Tab trap in the global key handler keeps them there.
+      setTimeout(() => {
+        const modal = document.getElementById(id);
+        const first = modal && modal.querySelector('input, select, textarea, button, a[href]');
+        if (first) first.focus();
+      }, 0);
+    }
+    function closeModalEl(id) {
+      const modal = document.getElementById(id);
+      if (!modal.classList.contains('open')) return;
+      modal.classList.remove('open');
+      if (modalOpener && modalOpener.focus) modalOpener.focus();
+      modalOpener = null;
+    }
+
     function openAuthModal() {
       document.getElementById('auth-token-input').value = state.token;
-      document.getElementById('auth-modal').classList.add('open');
+      openModalEl('auth-modal');
     }
-    function closeAuthModal() { document.getElementById('auth-modal').classList.remove('open'); }
-    function openHelpModal() { document.getElementById('help-modal').classList.add('open'); }
-    function closeHelpModal() { document.getElementById('help-modal').classList.remove('open'); }
+    function closeAuthModal() { closeModalEl('auth-modal'); }
+    function openHelpModal() { openModalEl('help-modal'); }
+    function closeHelpModal() { closeModalEl('help-modal'); }
 
     async function checkDaemon() {
       try {
@@ -735,6 +807,11 @@
       history: 'Grab History', health: 'Daemon Health & Library Probes', profiles: 'Quality Profiles'
     };
 
+    function scrollMainTop() {
+      const el = document.querySelector('.main');
+      if (el) el.scrollTop = 0;
+    }
+
     function switchTab(tab, keepDetail) {
       state.tab = tab;
       if (!keepDetail) { state.detailId = null; state.detail = null; }
@@ -742,8 +819,11 @@
       state.confirmDeleteFile = null;
       state.profileDetail = null;
       document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      const activeNav = document.querySelector('.nav-item.active');
+      if (activeNav) activeNav.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || tab;
       render();
+      scrollMainTop();
       refresh();
     }
 
@@ -753,8 +833,18 @@
       try {
         switch (state.tab) {
           case 'library':
-            if (state.detailId) state.detail = await api('/media/' + state.detailId);
-            else state.library = await api('/media');
+            if (state.detailId) {
+              try {
+                state.detail = await api('/media/' + state.detailId);
+                state.detailError = '';
+              } catch (e) {
+                state.detail = null;
+                state.detailError = e.message;
+              }
+            } else {
+              state.library = await api('/media');
+              state.detailError = '';
+            }
             break;
           case 'add':
             if (!state.roots) state.roots = await api('/library/roots');
@@ -812,7 +902,7 @@
     function render() {
       const main = document.getElementById('main-content');
       switch (state.tab) {
-        case 'library': main.innerHTML = state.detail ? renderDetail() : renderLibrary(); break;
+        case 'library': main.innerHTML = state.detail ? renderDetail() : (state.detailId ? renderDetailError() : renderLibrary()); break;
         case 'add': main.innerHTML = renderAdd(); break;
         case 'requests': main.innerHTML = renderRequests(); break;
         case 'calendar': main.innerHTML = renderCalendar(); break;
@@ -897,18 +987,36 @@
     function openDetail(id) {
       state.detailId = id;
       state.detail = null;
+      state.detailError = '';
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
       document.getElementById('topbar-title').textContent = 'Library Detail';
       render();
+      scrollMainTop();
       refresh();
     }
 
     function backToLibrary() {
       state.detailId = null;
       state.detail = null;
+      state.detailError = '';
       document.getElementById('topbar-title').textContent = 'Library';
       render();
+      scrollMainTop();
+    }
+
+    function renderDetailError() {
+      return `
+        <div class="view-stack">
+          <div class="card">
+            <div style="font-weight:700; margin-bottom:6px;">Could not load this item</div>
+            <div class="pill-badge pill-err" style="white-space:normal;">${escHtml(state.detailError || 'unknown error')}</div>
+            <div style="margin-top:12px; display:flex; gap:var(--space-sm); flex-wrap:wrap;">
+              <button class="btn suggested-action" onclick="refresh()">Retry</button>
+              <button class="btn" onclick="backToLibrary()">Back to Library</button>
+            </div>
+          </div>
+        </div>`;
     }
 
     function renderDetail() {
@@ -1083,9 +1191,24 @@
     async function openCandidates(mediaId, episodeId) {
       state.candidatesTarget = { mediaId, episodeId };
       state.candidates = [];
-      document.getElementById('candidates-title').textContent = episodeId ? 'Candidates: episode ' + episodeId : 'Candidates: media ' + mediaId;
+      // Human label, not internal ids: the detail view is already loaded
+      // when this is opened from a row.
+      let label = 'media ' + mediaId;
+      if (state.detail && state.detail.id === mediaId) {
+        label = state.detail.title;
+        if (episodeId) {
+          const ep = (state.detail.episodes || []).find(e => e.id === episodeId);
+          if (ep) {
+            label += ` S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}`;
+            if (ep.title) label += ' - ' + ep.title;
+          }
+        }
+      } else if (episodeId) {
+        label = 'episode ' + episodeId;
+      }
+      document.getElementById('candidates-title').textContent = 'Candidates: ' + label;
       document.getElementById('candidates-body').innerHTML = '<span class="dim">Fetching candidates (runs a real search)...</span>';
-      document.getElementById('candidates-modal').classList.add('open');
+      openModalEl('candidates-modal');
       try {
         state.candidates = await api((episodeId ? '/episode/' + episodeId : '/media/' + mediaId) + '/candidates');
         renderCandidates();
@@ -1094,7 +1217,7 @@
       }
     }
     function closeCandidates() {
-      document.getElementById('candidates-modal').classList.remove('open');
+      closeModalEl('candidates-modal');
       state.candidates = [];
       state.candidatesTarget = null;
     }
@@ -1158,7 +1281,10 @@
             </div>
             <button class="btn suggested-action" onclick="addCatalog(${idx})">Add &amp; Monitor</button>
           </div>`;
-      }).join('') || '<div class="list-row"><span class="dim">Search TVDB and TMDB...</span></div>';
+      }).join('');
+      const resultsBlock = results.length
+        ? `<div class="boxed-list">${rows}</div>`
+        : `<div class="card"><span class="dim">${state.addResults.length ? 'No results match the filter.' : 'Search TVDB and TMDB to add shows or movies.'}</span></div>`;
 
       return `
         <div class="view-stack">
@@ -1169,19 +1295,25 @@
                 oninput="state.addQuery=this.value; render(); focusInput('add-search-input');"
                 onkeydown="if(event.key==='Enter') runAddSearch()" />
               <button class="btn" onclick="runAddSearch()">Search</button>
-              <button class="btn" onclick="state.addQuery=''; state.addResults=[]; render();">Clear</button>
+              <button class="btn" onclick="state.addQuery=''; state.addResults=[]; state.addError=''; render();">Clear</button>
             </div>
             <div class="dim" style="margin-top:var(--space-sm);">
               Queries both catalog providers at once. Added items land in their own
               <span class="mono">{root}/{Title} ({Year})</span> folder.
             </div>
           </div>
-          <div class="boxed-list">${rows}</div>
+          ${state.addError ? `
+            <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
+              <span>${escHtml(state.addError)}</span>
+              <button class="btn secondary" onclick="state.addError=''; render();">Dismiss</button>
+            </div>` : ''}
+          ${resultsBlock}
         </div>`;
     }
     async function runAddSearch() {
       const q = state.addQuery.trim();
       if (!q) return;
+      state.addError = '';
       setStatus('searching TVDB and TMDB...');
       try {
         const [series, movies] = await Promise.all([
@@ -1195,7 +1327,13 @@
         setStatus(state.addResults.length + ' catalog result(s)');
         render();
         focusInput('add-search-input');
-      } catch (e) { setStatus(e.message); }
+      } catch (e) {
+        // Keep the failure on screen: a footer message alone made this
+        // look like the search was still running.
+        state.addError = 'Catalog search failed: ' + e.message;
+        setStatus(e.message);
+        render();
+      }
     }
     async function addCatalog(idx) {
       const q = state.addQuery.trim().toLowerCase();
@@ -1238,14 +1376,18 @@
       const rows = list.map(r => {
         const isTv = r.kind === 'series';
         const d = r.download;
-        const dl = d && (r.status === 'downloading' || r.status === 'approved') ? `
+        const dl = d && (r.status === 'downloading' || r.status === 'approved') &&
+          d.state !== 'failed' && ((d.progress || 0) > 0 || d.download_speed_bps > 0) ? `
           <div style="display:flex; flex-direction:column; gap:4px; max-width:640px;">
             <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;" class="mono dim">
               <span>${escHtml(d.state)} \u00b7 ${Math.round((d.progress || 0) * 100)}%${d.size_bytes ? ' \u00b7 ' + fmtBytes(d.downloaded_bytes) + ' / ' + fmtBytes(d.size_bytes) : ''}</span>
               <span><span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span> \u00b7 ETA ${fmtEta(d.eta_secs)}${d.seeders != null ? ' \u00b7 ' + d.seeders + ' seeders' : ''}</span>
             </div>
             <div class="score-meter" style="width:100%;"><div class="score-meter-fill" style="width:${Math.round((d.progress || 0) * 100)}%;"></div></div>
-          </div>` : '';
+          </div>`
+          : d && d.state === 'failed'
+            ? `<span class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</span>`
+            : '';
         const q = r.quality ? `
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
             ${r.quality.resolution ? `<span class="pill-badge pill-muted mono">${escHtml(r.quality.resolution)}</span>` : ''}
@@ -1284,6 +1426,7 @@
               ${dl}${q}
               ${r.release_raw_title ? `<div class="dim mono" style="margin-top:4px; word-break:break-all;">Grabbed: ${escHtml(r.release_raw_title)}${r.release_score != null ? ' \u00b7 score ' + Number(r.release_score).toFixed(1) : ''}${r.release_status ? ' \u00b7 ' + escHtml(r.release_status) : ''}</div>` : ''}
               ${r.admin_note ? `<div class="dim" style="margin-top:4px; ${r.status === 'disapproved' ? 'color:#ff8b92;' : ''}">${r.status === 'disapproved' ? 'Reason: ' : 'Note: '}${escHtml(r.admin_note)}</div>` : ''}
+              ${state.requestErrors[r.id] ? `<div class="pill-badge pill-err" style="margin-top:6px; align-self:flex-start; white-space:normal;">${escHtml(state.requestErrors[r.id])}</div>` : ''}
               ${disapproveEditor}
             </div>
             <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">${approve}</div>
@@ -1318,19 +1461,29 @@
     async function approveRequest(id) {
       try {
         await api('/requests/' + id + '/approve', { method: 'POST' });
+        delete state.requestErrors[id];
         setStatus('approved: added to library, search dispatched');
         refresh();
-      } catch (e) { setStatus('approve failed: ' + e.message); }
+      } catch (e) {
+        state.requestErrors[id] = 'Approve failed: ' + e.message;
+        setStatus('approve failed: ' + e.message);
+        render();
+      }
     }
     async function confirmDisapprove(id) {
       const reason = state.disapproveReasonDraft || '';
       try {
         await api('/requests/' + id + '/disapprove', { method: 'POST', body: { reason } });
+        delete state.requestErrors[id];
         state.disapproveTargetId = null;
         state.disapproveReasonDraft = '';
         setStatus('request disapproved');
         refresh();
-      } catch (e) { setStatus('disapprove failed: ' + e.message); }
+      } catch (e) {
+        state.requestErrors[id] = 'Disapprove failed: ' + e.message;
+        setStatus('disapprove failed: ' + e.message);
+        render();
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -1497,7 +1650,7 @@
             </div>
             ${cycles.map(([name, c]) => `
               <div class="list-row">
-                <div><div style="font-weight:700;">${name}</div><div class="dim mono">${c ? escHtml(c.detail) : 'not run yet'}</div></div>
+                <div><div style="font-weight:700;">${name}</div><div class="dim mono">${c ? escHtml(fmtCycleDetail(c.detail)) : 'not run yet'}</div></div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
                   <span class="dim mono">${c ? fmtDate(c.at) : ''}</span>
                   <span class="pill-badge ${!c ? 'pill-muted' : c.ok ? 'pill-ok' : 'pill-err'}">${!c ? 'N/A' : c.ok ? 'OK' : 'FAIL'}</span>
@@ -1511,7 +1664,7 @@
             <div class="stat-card"><span class="stat-label">Subtitle Coverage</span><span class="stat-value">${s.pct_with_subtitles.toFixed(1)}%</span></div>
             <div class="stat-card"><span class="stat-label">Video Codecs</span>
               <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
-                ${s.by_video_codec.map(c => `<span class="pill-badge pill-accent mono">${escHtml(c.codec)}: ${c.count}</span>`).join('') || '<span class="dim">none probed</span>'}
+                ${s.by_video_codec.map(c => `<span class="pill-badge pill-accent mono">${escHtml(c.codec)}: ${c.count}</span>`).join('') || '<span class="dim">no codec data recorded</span>'}
               </div>
             </div>
           </div>
@@ -1655,6 +1808,24 @@
         if (state.tab === 'library' && state.detail && !inInput) backToLibrary();
         else if (inInput) document.activeElement.blur();
         return;
+      }
+      // Keep Tab inside an open modal.
+      if (e.key === 'Tab') {
+        const modal = document.querySelector('.modal-backdrop.open .modal');
+        if (modal) {
+          const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href]'))
+            .filter(el => !el.disabled && el.offsetParent !== null);
+          if (focusables.length) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault(); last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault(); first.focus();
+            }
+          }
+          return;
+        }
       }
       if (inInput) return;
       const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];

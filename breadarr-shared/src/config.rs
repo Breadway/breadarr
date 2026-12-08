@@ -66,7 +66,9 @@ impl Default for WebConfig {
 }
 
 fn default_web_enabled() -> bool {
-    true
+    // Opt-in: an upgrade must not start accepting Jellyfin credentials (or
+    // exposing a user portal) without the operator asking for it.
+    false
 }
 
 fn default_session_ttl_hours() -> u64 {
