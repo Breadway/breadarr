@@ -17,6 +17,7 @@ fn to_dto(weights: &crate::scoring::profile::Weights) -> WeightsDto {
         group_allowlist: weights.group_allowlist,
         repack: weights.repack,
         hdr: weights.hdr,
+        dub: weights.dub,
     }
 }
 
@@ -99,6 +100,7 @@ fn weights_are_valid(w: &WeightsDto) -> bool {
         w.group_allowlist,
         w.repack,
         w.hdr,
+        w.dub,
     ]
     .into_iter()
     .all(|v| v.is_finite() && v >= 0.0)
@@ -123,6 +125,7 @@ mod tests {
             group_allowlist: 1.0,
             repack: 1.0,
             hdr: 1.0,
+            dub: 1.0,
         }
     }
 

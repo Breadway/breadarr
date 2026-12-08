@@ -27,6 +27,12 @@ pub struct Weights {
     /// profiles score this axis at all, per the product decision that HDR
     /// only matters for movies.
     pub hdr: f32,
+    /// Bonus for a release whose title carries a dub / multi-audio marker.
+    /// Small on purpose: it should break ties between otherwise-equal
+    /// releases (the common sub-vs-dual-audio case) without letting a
+    /// 480p dub outrank a 1080p sub, which the resolution tier still
+    /// dominates.
+    pub dub: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +61,7 @@ impl QualityProfile {
                 group_allowlist: 1.0,
                 repack: 1.5,
                 hdr: 0.0,
+                dub: 2.0,
             },
         }
     }
@@ -75,6 +82,7 @@ impl QualityProfile {
                 group_allowlist: 1.0,
                 repack: 1.5,
                 hdr: 2.0,
+                dub: 2.0,
             },
         }
     }
@@ -125,6 +133,7 @@ struct WeightsOverride {
     group_allowlist: Option<f32>,
     repack: Option<f32>,
     hdr: Option<f32>,
+    dub: Option<f32>,
 }
 
 impl Weights {
@@ -155,6 +164,9 @@ impl Weights {
         }
         if let Some(v) = o.hdr {
             self.hdr = v;
+        }
+        if let Some(v) = o.dub {
+            self.dub = v;
         }
         self
     }
@@ -187,12 +199,13 @@ mod tests {
     fn full_override_replaces_every_axis() {
         let json = r#"{"seeder": 9.0, "resolution_tier": 1.0, "source_tier": 1.0,
             "codec_tier": 9.0, "bit_depth": 9.0, "container": 9.0,
-            "group_allowlist": 9.0, "repack": 9.0, "hdr": 9.0}"#;
+            "group_allowlist": 9.0, "repack": 9.0, "hdr": 9.0, "dub": 9.0}"#;
         let profile = QualityProfile::with_weights_override(ProfileKind::Tv, json);
         assert_eq!(profile.weights.seeder, 9.0);
         assert_eq!(profile.weights.resolution_tier, 1.0);
         assert_eq!(profile.weights.codec_tier, 9.0);
         assert_eq!(profile.weights.hdr, 9.0);
+        assert_eq!(profile.weights.dub, 9.0);
     }
 
     #[test]

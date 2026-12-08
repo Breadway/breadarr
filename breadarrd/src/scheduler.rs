@@ -128,11 +128,22 @@ fn looks_like_season_pack(parsed: &ParsedRelease) -> bool {
 /// each still goes through the normal seeder/quality gate in `process_item`
 /// a pack with too few seeders is rejected there and iteration just falls
 /// through to the next candidate, so this never trades a viable single
-/// episode for an unviable pack), highest-seeded first within each group.
-fn release_sort_key(item: &RawReleaseItem) -> (std::cmp::Reverse<bool>, std::cmp::Reverse<u32>) {
-    let is_pack = looks_like_season_pack(&parser::parse(&item.title));
+/// episode for an unviable pack), then dubs before sub-only releases, then
+/// highest-seeded within each group. Only the first viable item for a
+/// target can be grabbed, so this ordering is what lets a dub win over an
+/// otherwise-equal sub in the same batch.
+fn release_sort_key(
+    item: &RawReleaseItem,
+) -> (
+    std::cmp::Reverse<bool>,
+    std::cmp::Reverse<bool>,
+    std::cmp::Reverse<u32>,
+) {
+    let parsed = parser::parse(&item.title);
+    let is_pack = looks_like_season_pack(&parsed);
     (
         std::cmp::Reverse(is_pack),
+        std::cmp::Reverse(parsed.has_dub),
         std::cmp::Reverse(item.seeders.unwrap_or(0)),
     )
 }
@@ -423,42 +434,49 @@ fn infer_has_english_audio(title_raw: &str) -> bool {
     !NON_ENGLISH_ONLY_MARKERS.iter().any(|m| upper.contains(m))
 }
 
-fn best_existing_score(conn: &Connection, episode_id: i64) -> Result<Option<f32>> {
-    conn.query_row(
-        "SELECT MAX(score) FROM release WHERE episode_id = ?1 AND status IN ('grabbed','imported','upgraded')",
-        params![episode_id],
-        |row| row.get::<_, Option<f32>>(0),
-    )
-    .map_err(Into::into)
+/// Existing grabbed/imported releases for one episode, best score first:
+/// `(score, raw_title)`. The raw title matters as much as the score: the
+/// upgrade path has to know whether what is already owned is a dub, which a
+/// bare `MAX(score)` cannot express.
+fn existing_releases_for_episode(conn: &Connection, episode_id: i64) -> Result<Vec<(f32, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT score, raw_title FROM release WHERE episode_id = ?1
+         AND status IN ('grabbed','imported','upgraded') ORDER BY score DESC",
+    )?;
+    let rows = stmt.query_map([episode_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-fn best_existing_movie_score(conn: &Connection, media_item_id: i64) -> Result<Option<f32>> {
-    conn.query_row(
-        "SELECT MAX(score) FROM release WHERE media_item_id = ?1 AND episode_id IS NULL
-         AND status IN ('grabbed','imported','upgraded')",
-        params![media_item_id],
-        |row| row.get::<_, Option<f32>>(0),
-    )
-    .map_err(Into::into)
+fn existing_releases_for_movie(
+    conn: &Connection,
+    media_item_id: i64,
+) -> Result<Vec<(f32, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT score, raw_title FROM release WHERE media_item_id = ?1 AND episode_id IS NULL
+         AND status IN ('grabbed','imported','upgraded') ORDER BY score DESC",
+    )?;
+    let rows = stmt.query_map([media_item_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// Season-pack counterpart to `best_existing_movie_score`: scoped by
+/// Season-pack counterpart to `existing_releases_for_movie`: scoped by
 /// `season_number` (not just `episode_id IS NULL`, which a movie's own
 /// check relies on) because one TV media_item can have several *different*
 /// season packs' grab history, which `episode_id IS NULL` alone can't tell
 /// apart.
-fn best_existing_season_pack_score(
+fn existing_releases_for_season_pack(
     conn: &Connection,
     media_item_id: i64,
     season: u32,
-) -> Result<Option<f32>> {
-    conn.query_row(
-        "SELECT MAX(score) FROM release WHERE media_item_id = ?1 AND season_number = ?2
-         AND status IN ('grabbed','imported','upgraded')",
-        params![media_item_id, season],
-        |row| row.get::<_, Option<f32>>(0),
-    )
-    .map_err(Into::into)
+) -> Result<Vec<(f32, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT score, raw_title FROM release WHERE media_item_id = ?1 AND season_number = ?2
+         AND status IN ('grabbed','imported','upgraded') ORDER BY score DESC",
+    )?;
+    let rows = stmt.query_map(params![media_item_id, season], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// Whether a newly-scored candidate should be grabbed: always if nothing's
@@ -482,6 +500,32 @@ fn should_grab(new_score: f32, is_repack: bool, existing_best: Option<f32>, min_
         None => true,
         Some(existing) => is_repack || new_score > existing + min_gain,
     }
+}
+
+/// Whether a dub candidate should replace what is already owned without
+/// clearing the normal upgrade score margin.
+///
+/// `upgrade_min_score_gain` exists to stop churn between near-identical
+/// releases, but it also means a dub can never replace a sub (the audio
+/// change alone is worth less than the threshold). A dub is a categorical
+/// improvement, not a marginal score one, so it supersedes like a repack
+/// does, guarded so it can never be a quality downgrade: the candidate's
+/// static quality rank must be at least the best rank already owned, and
+/// nothing owned may already be a dub (otherwise every cycle would re-grab
+/// the same dub forever).
+fn is_dub_upgrade(candidate: &ParsedRelease, existing: &[(f32, String)]) -> bool {
+    if !candidate.has_dub || existing.is_empty() {
+        return false;
+    }
+    let existing_parsed: Vec<ParsedRelease> = existing
+        .iter()
+        .map(|(_, raw_title)| parser::parse(raw_title))
+        .collect();
+    if existing_parsed.iter().any(|p| p.has_dub) {
+        return false;
+    }
+    let best_existing_rank = existing_parsed.iter().map(scoring::quality_rank).max();
+    best_existing_rank.is_some_and(|rank| scoring::quality_rank(candidate) >= rank)
 }
 
 /// `category` here is qBittorrent's category, not `source`'s `kind`: kept
@@ -680,18 +724,27 @@ async fn process_item(
 
     let release_score =
         scoring::score(&parsed, item.seeders.unwrap_or(0), parsed.has_hdr, &profile);
-    let existing_best = match (episode_id, season_pack_number) {
-        (Some(eid), _) => best_existing_score(conn, eid)?,
-        (None, Some(season)) => best_existing_season_pack_score(conn, media_item.id, season)?,
-        (None, None) => best_existing_movie_score(conn, media_item.id)?,
+    let existing = match (episode_id, season_pack_number) {
+        (Some(eid), _) => existing_releases_for_episode(conn, eid)?,
+        (None, Some(season)) => existing_releases_for_season_pack(conn, media_item.id, season)?,
+        (None, None) => existing_releases_for_movie(conn, media_item.id)?,
     };
+    let existing_best = existing.first().map(|(score, _)| *score);
 
-    if !should_grab(
-        release_score,
-        parsed.is_repack,
-        existing_best,
-        upgrade_min_gain.unwrap_or(0.0),
-    ) {
+    // Only the upgrade path replaces something already owned: in a
+    // missing-content search an existing release row means a grab is
+    // already in flight, and superseding it would download the same
+    // episode twice.
+    let dub_upgrade = upgrade_min_gain.is_some() && is_dub_upgrade(&parsed, &existing);
+
+    if !dub_upgrade
+        && !should_grab(
+            release_score,
+            parsed.is_repack,
+            existing_best,
+            upgrade_min_gain.unwrap_or(0.0),
+        )
+    {
         return Ok(ProcessOutcome::NotBetterThanExisting);
     }
 
@@ -2725,6 +2778,48 @@ mod tests {
     #[test]
     fn should_grab_repack_even_below_the_minimum_gain_threshold() {
         assert!(should_grab(10.0, true, Some(10.0), 5.0));
+    }
+
+    fn existing(titles: &[&str]) -> Vec<(f32, String)> {
+        titles
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (20.0 - i as f32, t.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn dub_upgrade_supersedes_a_sub_at_equal_or_better_quality() {
+        let owned = existing(&["Show S01E01 1080p WEB-DL H264 (Multi-Subs)"]);
+        let candidate = parser::parse("Show S01E01 1080p WEB-DL H264 (Dual-Audio)");
+        assert!(is_dub_upgrade(&candidate, &owned));
+    }
+
+    #[test]
+    fn dub_upgrade_never_downgrades_video_quality() {
+        let owned = existing(&["Show S01E01 1080p BluRay HEVC"]);
+        let candidate = parser::parse("Show S01E01 720p WEB-DL H264 (Dual-Audio)");
+        assert!(!is_dub_upgrade(&candidate, &owned));
+    }
+
+    #[test]
+    fn dub_upgrade_does_not_repeat_once_a_dub_is_owned() {
+        // The best-scoring owned release is a sub, but a dub is already
+        // there: re-grabbing it every cycle is the churn this guards.
+        let owned = existing(&[
+            "Show S01E01 1080p BluRay HEVC",
+            "Show S01E01 1080p WEB-DL H264 (Dual-Audio)",
+        ]);
+        let candidate = parser::parse("Show S01E01 1080p WEB-DL H264 (Dual-Audio)");
+        assert!(!is_dub_upgrade(&candidate, &owned));
+    }
+
+    #[test]
+    fn non_dub_candidate_is_never_a_dub_upgrade() {
+        let owned = existing(&["Show S01E01 1080p WEB-DL H264"]);
+        let candidate = parser::parse("Show S01E01 1080p WEB-DL H264");
+        assert!(!is_dub_upgrade(&candidate, &owned));
+        assert!(!is_dub_upgrade(&candidate, &[]));
     }
 
     #[test]
