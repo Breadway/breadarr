@@ -649,7 +649,7 @@
     const TOKEN_KEY = 'breadarr_api_token';
     const state = {
       tab: 'library',
-      token: localStorage.getItem(TOKEN_KEY) || '',
+      token: sessionStorage.getItem(TOKEN_KEY) || '',
       daemonUp: false,
       healthDetail: null,
       library: [],
@@ -726,7 +726,7 @@
     function saveToken() {
       const input = document.getElementById('auth-token-input');
       state.token = input.value.trim();
-      localStorage.setItem(TOKEN_KEY, state.token);
+      sessionStorage.setItem(TOKEN_KEY, state.token);
       closeAuthModal();
       setStatus(state.token ? 'API token saved' : 'API token cleared');
       checkDaemon();
@@ -734,7 +734,7 @@
     }
     function clearToken() {
       state.token = '';
-      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
       document.getElementById('auth-token-input').value = '';
       closeAuthModal();
       checkDaemon();

@@ -3,7 +3,7 @@ pub mod routes;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -20,6 +20,17 @@ use crate::session::{LoginThrottle, PortalSession, SessionStore};
 
 /// Name of the cookie carrying the portal session token.
 pub const SESSION_COOKIE: &str = "breadarr_session";
+
+/// Cookie name for this deployment. With `Secure` available the `__Host-`
+/// prefix adds browser-enforced constraints (Secure, Path=/, no Domain), so a
+/// sibling subdomain cannot set or shadow it.
+pub fn session_cookie_name(secure: bool) -> &'static str {
+    if secure {
+        "__Host-breadarr_session"
+    } else {
+        SESSION_COOKIE
+    }
+}
 
 /// A `tokio::sync::Mutex`, not `std::sync::Mutex`: several handlers (e.g.
 /// review-queue approval) interleave synchronous DB calls with `.await`ed
@@ -263,7 +274,13 @@ async fn no_store(req: Request, next: Next) -> Response {
 /// Reads the portal session cookie (if any) and resolves it against the
 /// in-memory store. Unknown/expired tokens are simply absent.
 pub fn session_from_headers(state: &AppState, headers: &HeaderMap) -> Option<PortalSession> {
-    let token = cookie_value(headers, SESSION_COOKIE)?;
+    // Prefer the configured name; fall back to the legacy name so an
+    // existing session survives enabling Secure cookies.
+    let token = cookie_value(
+        headers,
+        session_cookie_name(state.config.web.secure_cookies),
+    )
+    .or_else(|| cookie_value(headers, SESSION_COOKIE))?;
     state.sessions.get(&token)
 }
 
@@ -292,16 +309,46 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 /// blocks cross-site POSTs from riding the session.
 pub fn session_cookie(token: &str, max_age_secs: u64, secure: bool) -> String {
     format!(
-        "{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}{}",
+        "{}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}{}",
+        session_cookie_name(secure),
         if secure { "; Secure" } else { "" }
     )
 }
 
 pub fn expired_session_cookie(secure: bool) -> String {
     format!(
-        "{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        "{}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        session_cookie_name(secure),
         if secure { "; Secure" } else { "" }
     )
+}
+
+/// Baseline browser headers for every response. The two UIs are
+/// self-contained files with inline script and inline handlers, so the CSP
+/// has to allow inline script; it still blocks framing, external script,
+/// external form targets and plugin content.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
+script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self'; \
+frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    response
 }
 
 /// Byte-wise `==` short-circuits on the first mismatching byte, making
@@ -423,7 +470,11 @@ pub fn router(state: AppState) -> Router {
         ))
         .layer(middleware::from_fn(no_store));
 
-    public.merge(user_api).merge(admin_api).with_state(state)
+    public
+        .merge(user_api)
+        .merge(admin_api)
+        .layer(middleware::from_fn(security_headers))
+        .with_state(state)
 }
 
 #[cfg(test)]
@@ -469,6 +520,24 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::COOKIE, "breadarr_session=".parse().unwrap());
         assert_eq!(cookie_value(&headers, SESSION_COOKIE), None);
+    }
+
+    #[test]
+    fn secure_session_cookie_uses_the_host_prefix() {
+        assert_eq!(session_cookie_name(false), SESSION_COOKIE);
+        assert_eq!(session_cookie_name(true), "__Host-breadarr_session");
+        let cookie = session_cookie("tok", 60, true);
+        assert!(cookie.starts_with("__Host-breadarr_session=tok;"));
+        assert!(cookie.contains("; Secure"));
+        assert!(cookie.contains("Path=/"));
+        assert!(!cookie.contains("Domain="));
+    }
+
+    #[test]
+    fn security_policy_forbids_framing_and_external_script() {
+        assert!(CONTENT_SECURITY_POLICY.contains("frame-ancestors 'none'"));
+        assert!(CONTENT_SECURITY_POLICY.contains("default-src 'self'"));
+        assert!(!CONTENT_SECURITY_POLICY.contains("script-src *"));
     }
 
     #[test]
