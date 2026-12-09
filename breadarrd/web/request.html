@@ -557,7 +557,7 @@
           <div style="display:flex; align-items:center; gap:var(--space-md);">
             <span class="dim">bread-theme accent:</span>
             <div class="theme-swatches">${themeSwatches()}</div>
-            <a class="btn secondary" href="/">Admin</a>
+            <a class="btn secondary" href="/admin">Admin</a>
           </div>
         </div>
       `;
@@ -759,7 +759,7 @@
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
               <div class="theme-swatches">${themeSwatches()}</div>
               <span class="pill-badge pill-jellyfin">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
-              <a class="btn secondary" href="/">Admin</a>
+              <a class="btn secondary" href="/admin">Admin</a>
               <button class="btn secondary" onclick="doLogout()">Sign out</button>
             </div>
           </div>

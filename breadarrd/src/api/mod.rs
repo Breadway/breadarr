@@ -328,7 +328,7 @@ pub fn router(state: AppState) -> Router {
     // route behind auth would be unreachable by definition).
     let public = Router::new()
         .route("/health", get(routes::health::health))
-        .route("/", get(routes::web::admin_index))
+        .route("/", get(routes::web::request_portal))
         .route("/admin", get(routes::web::admin_index))
         .route("/request", get(routes::web::request_portal))
         .route("/request.html", get(routes::web::request_portal))

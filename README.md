@@ -4,7 +4,7 @@ A single-daemon Rust replacement for the Sonarr + Radarr + Prowlarr stack: one p
 
 - **`breadarrd`**: the daemon. Watches sources, matches releases to your library, scores and grabs candidates, imports completed downloads, probes them for real ground-truth quality, and refreshes Jellyfin. Runs as a `systemd --user` service and serves the web UIs itself.
 - **`breadarr-tui`**: a terminal client (ratatui) that talks to `breadarrd`'s local HTTP API. Still the fastest way to do everything from a shell.
-- **Web UI** (served by `breadarrd`): an admin console at `/` covering the whole TUI surface, and a user request portal at `/request` where household members sign in with their Jellyfin account, request shows/movies, and watch approval, live download speed, and grabbed quality.
+- **Web UI** (served by `breadarrd`): a user request portal at `/` where household members sign in with their Jellyfin account, request shows/movies, and watch approval, live download speed, and grabbed quality, plus an admin console at `/admin` covering the whole TUI surface.
 
 ## Distribution
 
@@ -68,8 +68,8 @@ Install via bakery (`bakery install breadarr`) on a homelab host, or build from 
 
 `breadarrd` serves both web frontends from the same listener as the API:
 
-- **`/` (admin console)**: library browse/detail, add media, user requests, calendar, review queue, stuck diagnostics, grab history, daemon/library health, and quality-profile weight editing. Authenticates with `daemon.api_token` (entered once, kept in browser storage) or a Jellyfin admin's portal session.
-- **`/request` (user portal)**: household members sign in with their **Jellyfin** username/password. breadarr forwards the credentials to Jellyfin's `Users/AuthenticateByName` once and never stores them; it only keeps an in-memory session behind an `HttpOnly` cookie.
+- **`/admin` (admin console)**: library browse/detail, add media, user requests, calendar, review queue, stuck diagnostics, grab history, daemon/library health, and quality-profile weight editing. Authenticates with `daemon.api_token` (entered once, kept in browser storage) or a Jellyfin admin's portal session.
+- **`/` and `/request` (user portal)**: household members sign in with their **Jellyfin** username/password. breadarr forwards the credentials to Jellyfin's `Users/AuthenticateByName` once and never stores them; it only keeps an in-memory session behind an `HttpOnly` cookie. `/` is the portal and `/request` its alias, so the admin page can live alone under `/admin` and be gated separately at the edge.
 
 Requests are stored in their own `media_request` table, independent of `media_item`:
 
