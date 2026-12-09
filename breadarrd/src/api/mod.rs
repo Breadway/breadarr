@@ -328,7 +328,9 @@ pub fn expired_session_cookie(secure: bool) -> String {
 /// has to allow inline script; it still blocks framing, external script,
 /// external form targets and plugin content.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
-script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
+script-src 'self' 'unsafe-inline'; \
+style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; \
+font-src 'self' https://fonts.gstatic.com; \
 img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self'; \
 frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -537,6 +539,8 @@ mod tests {
     fn security_policy_forbids_framing_and_external_script() {
         assert!(CONTENT_SECURITY_POLICY.contains("frame-ancestors 'none'"));
         assert!(CONTENT_SECURITY_POLICY.contains("default-src 'self'"));
+        assert!(CONTENT_SECURITY_POLICY.contains("font-src 'self' https://fonts.gstatic.com"));
+        assert!(CONTENT_SECURITY_POLICY.contains("https://fonts.googleapis.com"));
         assert!(!CONTENT_SECURITY_POLICY.contains("script-src *"));
     }
 

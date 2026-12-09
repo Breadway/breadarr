@@ -538,7 +538,7 @@
           This console talks to <span class="mono" id="auth-origin"></span>. When
           <span class="mono">daemon.api_token</span> is set, every API call needs
           <span class="mono">Authorization: Bearer &lt;token&gt;</span>. The token is kept in this
-          browser's local storage only.
+          browser's session storage (per tab, cleared when the tab closes).
         </div>
         <div style="display:flex; flex-direction:column; gap:var(--space-xs);">
           <label class="dim">API Token</label>
