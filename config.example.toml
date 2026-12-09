@@ -168,5 +168,8 @@ admin_users = []
 session_ttl_hours = 72
 # Set true when the portal is reached over HTTPS (e.g. behind Caddy). A
 # Secure cookie is never sent over plain HTTP, so leaving this false is
-# required for loopback/LAN HTTP access.
+# required for loopback/LAN HTTP access. When true the session cookie uses
+# the __Host- prefix (Secure, Path=/, no Domain). On a publicly reachable
+# hostname also rate limit /portal/auth/login at the edge: the app throttles
+# per username only and deliberately does not trust forwarded client IPs.
 secure_cookies = false
