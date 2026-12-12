@@ -1845,6 +1845,52 @@ impl StaleFile {
     }
 }
 
+/// Whether the release being imported is a dub upgrade over what is
+/// already owned for this episode/movie: the same categorical override
+/// `process_item` applies at grab time (`scheduler::is_dub_upgrade`),
+/// recomputed here from the stored release rows. The importer needs
+/// its own copy of the decision because grab-side eligibility is not a
+/// guarantee at this point: a manual grab bypasses it entirely, and a
+/// season-scoped search for some *other* target can match this title
+/// and grab it under that target's eligibility. Without this check, a
+/// dub downloaded over an `upgrade_locked` file (or one scoring below
+/// the owned release, which a dub often does on seeders alone) is
+/// silently discarded here and then fails later as a missing torrent:
+/// the loop ARR-38 fixes.
+fn incoming_is_dub_upgrade(
+    conn: &Connection,
+    release_id: i64,
+    episode_id: Option<i64>,
+    media_item_id: i64,
+) -> Result<bool> {
+    let raw_title: Option<String> = conn
+        .query_row(
+            "SELECT raw_title FROM release WHERE id = ?1",
+            params![release_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(raw_title) = raw_title else {
+        return Ok(false);
+    };
+    let candidate = crate::parser::parse(&raw_title);
+    if !candidate.has_dub {
+        return Ok(false);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT score, raw_title FROM release
+         WHERE status = 'imported' AND id != ?1
+           AND ((episode_id = ?2 AND ?2 IS NOT NULL) OR (media_item_id = ?3 AND ?2 IS NULL))
+         ORDER BY score DESC",
+    )?;
+    let existing: Vec<(f32, String)> = stmt
+        .query_map(params![release_id, episode_id, media_item_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(crate::scheduler::is_dub_upgrade(&candidate, &existing))
+}
+
 fn import_one(
     conn: &Connection,
     grab: &PendingGrab,
@@ -1980,8 +2026,33 @@ fn import_one(
         // `import_season_pack_file`'s matching check. Locked if *any*
         // duplicate row is locked, not just whichever one a plain
         // `query_row` would have happened to return.
+        //
+        // The one exception (ARR-38): a dub upgrade. Replacing a locked
+        // sub with a dub loses nothing the lock protects (the new file
+        // is unlocked and re-enters the transcode queue, so it gets
+        // shrunk again), while refusing it left sub-only locked files
+        // permanently unable to gain English audio. The discarded
+        // non-dub case below now also records an event and settles the
+        // release row, instead of leaving it `grabbed` to fail later
+        // as a phantom missing torrent.
         let upgrade_locked = existing_files.iter().any(|(_, _, ul)| *ul != 0);
-        if upgrade_locked {
+        let dub_upgrade =
+            incoming_is_dub_upgrade(conn, grab.release_id(), episode_id, grab.media_item_id())?;
+        if upgrade_locked && !dub_upgrade {
+            conn.execute(
+                "UPDATE release SET status = 'upgraded' WHERE id = ?1",
+                params![grab.release_id()],
+            )?;
+            crate::db::record_event(
+                conn,
+                grab.media_item_id(),
+                episode_id,
+                "failed",
+                &format!(
+                    "skipped import: existing file at {} is upgrade_locked (locally transcoded) and this release is not a dub upgrade",
+                    dest.display()
+                ),
+            )?;
             if remuxed {
                 std::fs::remove_file(&working_path).ok();
             }
@@ -2004,7 +2075,14 @@ fn import_one(
             params![grab.release_id(), episode_id, grab.media_item_id()],
             |row| row.get(0),
         )?;
-        if existing_best.is_some_and(|best| best >= current_score) {
+        // A dub upgrade bypasses the score comparison for the same
+        // reason it bypasses the lock above and the grab-side margin in
+        // `process_item`: the audio change is categorical, and a dub's
+        // stored score (often computed with few or no seeders) says
+        // nothing about that (ARR-38). `is_dub_upgrade` has already
+        // checked the candidate's static quality rank is at least the
+        // best owned rank, so this cannot downgrade video quality.
+        if !dub_upgrade && existing_best.is_some_and(|best| best >= current_score) {
             conn.execute(
                 "UPDATE release SET status = 'upgraded' WHERE id = ?1",
                 params![grab.release_id()],
@@ -2474,7 +2552,13 @@ fn import_season_pack_file(
         // `movie_eligible_for_upgrade`/`enumerate_upgrade_targets`. Locked
         // if *any* duplicate row is locked.
         let upgrade_locked = existing_files.iter().any(|(_, _, ul)| *ul != 0);
-        if upgrade_locked {
+        // Same dub exception as `import_one` (ARR-38): a dual-audio pack
+        // may replace a locked sub-only file for this episode; anything
+        // else still loses to the lock. The pack's own release title
+        // carries the dub marker the check parses.
+        let dub_upgrade =
+            incoming_is_dub_upgrade(conn, release_id, Some(episode_id), media_item_id)?;
+        if upgrade_locked && !dub_upgrade {
             // Nothing seeds this download anymore and it isn't going
             // anywhere: this one file within the pack loses to what's
             // already in place, so there's no reason to leave it orphaned
@@ -2489,7 +2573,7 @@ fn import_season_pack_file(
             params![release_id, episode_id],
             |row| row.get(0),
         )?;
-        if existing_best.is_some_and(|best| best >= release_score) {
+        if !dub_upgrade && existing_best.is_some_and(|best| best >= release_score) {
             std::fs::remove_file(source_path).ok();
             return Ok(PackFileOutcome::SkippedAlreadyHaveBetter);
         }
@@ -4597,12 +4681,183 @@ mod tests {
         );
         // The losing download is cleaned up rather than left as a dangling
         // duplicate: nothing seeds it and it lost the comparison.
-        assert!(!content.exists(), "the losing download should be deleted, not left behind");
+        assert!(
+            !content.exists(),
+            "the losing download should be deleted, not left behind"
+        );
 
         let status: String = conn
             .query_row("SELECT status FROM release WHERE id = 2", [], |r| r.get(0))
             .unwrap();
         assert_eq!(status, "upgraded");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_dub_release_replaces_an_upgrade_locked_file_despite_a_lower_score() {
+        // ARR-38: the lock protects a transcoded file from ordinary
+        // re-inflation, but a dub is a categorical improvement the
+        // sub-only locked file cannot offer. The incoming dub scores
+        // *lower* than the owned release (10.0 vs 20.0, as a
+        // seeder-less manual grab would), so both the lock branch and
+        // the score-comparison branch would discard it without the dub
+        // exception. The replacement must land and the new file must
+        // be unlocked (so it re-enters the transcode queue).
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO media_item (id, kind, title, year, monitored, quality_profile_id, root_folder)
+             VALUES (1, 'movie', 'Some Movie', 2016, 1, 1, '/tmp')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO source (id, name, kind, base_url) VALUES (1, 'tpb', 'scrape', 'http://x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, score, status, torrent_hash, grabbed_at)
+             VALUES (1, 1, NULL, 'Some Movie 2016 1080p BluRay x264', 1, 'guid-1', 20.0, 'imported', 'aaaa', datetime('now'))",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, score, status, torrent_hash, grabbed_at)
+             VALUES (2, 1, NULL, 'Some Movie 2016 1080p BluRay x264 Dual-Audio', 1, 'guid-2', 10.0, 'grabbed', 'bbbb', datetime('now'))",
+            [],
+        )
+        .unwrap();
+
+        let dir =
+            std::env::temp_dir().join(format!("breadarr-dub-over-locked-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest_root = dir.join("library");
+        std::fs::create_dir_all(&dest_root).unwrap();
+
+        let dest = dest_root.join("Some Movie (2016).mp4");
+        std::fs::write(&dest, b"the locked transcoded sub-only file").unwrap();
+        conn.execute(
+            "INSERT INTO episode_file (id, episode_id, media_item_id, path, size_bytes, subtitle_status, upgrade_locked)
+             VALUES (10, NULL, 1, ?1, 20, 'none', 1)",
+            params![dest.to_string_lossy()],
+        )
+        .unwrap();
+
+        let content = dir.join("Some.Movie.2016.Dual-Audio.mp4");
+        std::fs::write(&content, b"the dub file").unwrap();
+
+        let grab = PendingGrab::Movie {
+            release_id: 2,
+            media_item_id: 1,
+            torrent_hash: "bbbb".to_string(),
+            title: "Some Movie".to_string(),
+            year: Some(2016),
+            root_folder: dest_root.to_string_lossy().to_string(),
+        };
+
+        let outcome = import_one(&conn, &grab, &content, None).unwrap();
+        assert!(matches!(outcome, ImportOutcome::Imported { .. }));
+        assert_eq!(std::fs::read(&dest).unwrap(), b"the dub file");
+        let (count, locked): (i64, i64) = conn
+            .query_row(
+                "SELECT count(*), max(upgrade_locked) FROM episode_file WHERE media_item_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(locked, 0, "the replacement must not inherit the lock");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_non_dub_release_over_a_locked_file_is_recorded_instead_of_left_grabbed() {
+        // ARR-38: the locked discard used to leave the release row in
+        // `grabbed` with no event, so it failed 15 minutes later as a
+        // phantom "torrent hash absent from qBittorrent" and the same
+        // release could be grabbed and discarded again next cycle. It
+        // must settle the row (`upgraded`, like the score-comparison
+        // discard) and say why in event_history, even when the incoming
+        // release outscores the owned one: the lock beats score for
+        // non-dub releases.
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO media_item (id, kind, title, year, monitored, quality_profile_id, root_folder)
+             VALUES (1, 'movie', 'Some Movie', 2016, 1, 1, '/tmp')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO source (id, name, kind, base_url) VALUES (1, 'tpb', 'scrape', 'http://x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, score, status, torrent_hash, grabbed_at)
+             VALUES (1, 1, NULL, 'Some Movie 2016 1080p BluRay x264', 1, 'guid-1', 20.0, 'imported', 'aaaa', datetime('now'))",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, score, status, torrent_hash, grabbed_at)
+             VALUES (2, 1, NULL, 'Some Movie 2016 2160p BluRay x265', 1, 'guid-2', 30.0, 'grabbed', 'bbbb', datetime('now'))",
+            [],
+        )
+        .unwrap();
+
+        let dir = std::env::temp_dir().join(format!(
+            "breadarr-locked-discard-recorded-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest_root = dir.join("library");
+        std::fs::create_dir_all(&dest_root).unwrap();
+
+        let dest = dest_root.join("Some Movie (2016).mp4");
+        std::fs::write(&dest, b"the locked transcoded file").unwrap();
+        conn.execute(
+            "INSERT INTO episode_file (id, episode_id, media_item_id, path, size_bytes, subtitle_status, upgrade_locked)
+             VALUES (10, NULL, 1, ?1, 20, 'none', 1)",
+            params![dest.to_string_lossy()],
+        )
+        .unwrap();
+
+        let content = dir.join("Some.Movie.2016.2160p.mp4");
+        std::fs::write(&content, b"the higher-scoring non-dub file").unwrap();
+
+        let grab = PendingGrab::Movie {
+            release_id: 2,
+            media_item_id: 1,
+            torrent_hash: "bbbb".to_string(),
+            title: "Some Movie".to_string(),
+            year: Some(2016),
+            root_folder: dest_root.to_string_lossy().to_string(),
+        };
+
+        let outcome = import_one(&conn, &grab, &content, None).unwrap();
+        assert!(matches!(outcome, ImportOutcome::SkippedAlreadyHaveBetter));
+        assert_eq!(
+            std::fs::read(&dest).unwrap(),
+            b"the locked transcoded file",
+            "the locked file must survive a non-dub challenger regardless of score"
+        );
+
+        let status: String = conn
+            .query_row("SELECT status FROM release WHERE id = 2", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "upgraded");
+        let detail: String = conn
+            .query_row(
+                "SELECT detail FROM event_history WHERE media_item_id = 1 AND detail LIKE '%upgrade_locked%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(detail.contains("not a dub upgrade"), "detail: {detail}");
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -5103,6 +5358,69 @@ mod tests {
         assert!(
             !pack_dir.join("Show.S01E01.mkv").exists(),
             "the skipped pack file should be deleted, not left behind in the pack directory"
+        );
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn import_season_pack_dual_audio_pack_replaces_a_locked_episode() {
+        // ARR-38 season-pack mirror of the single-file dub exception: a
+        // dual-audio pack may replace this episode's locked sub-only
+        // file even though the episode's existing release outscores
+        // the pack, while the non-dual pack in the neighbouring test
+        // is still skipped for the same locked file.
+        let conn = seeded_season_pack_conn(2);
+        conn.execute(
+            "UPDATE release SET raw_title = 'Some Show S01 Complete 1080p Dual-Audio' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "breadarr-season-pack-dub-locked-{}",
+            std::process::id()
+        ));
+        let pack_dir = dir.join("pack");
+        std::fs::create_dir_all(&pack_dir).unwrap();
+        std::fs::write(pack_dir.join("Show.S01E01.mkv"), b"pack e01").unwrap();
+        std::fs::write(pack_dir.join("Show.S01E02.mkv"), b"pack e02").unwrap();
+        let dest_root = dir.join("library");
+        let season_dir = dest_root.join("Season 01");
+        std::fs::create_dir_all(&season_dir).unwrap();
+
+        conn.execute(
+            "INSERT INTO release (id, media_item_id, episode_id, raw_title, source_id, guid, score, status, torrent_hash, grabbed_at)
+             VALUES (2, 1, 1, 'Some Show S01E01 1080p', 1, 'guid-2', 25.0, 'imported', 'bbbb', datetime('now'))",
+            [],
+        )
+        .unwrap();
+        let existing = season_dir.join("Some Show - S01E01.mkv");
+        std::fs::write(&existing, b"locally-transcoded e01").unwrap();
+        conn.execute(
+            "INSERT INTO episode_file (episode_id, media_item_id, path, size_bytes, subtitle_status, upgrade_locked)
+             VALUES (1, NULL, ?1, 23, 'none', 1)",
+            params![existing.to_string_lossy()],
+        )
+        .unwrap();
+
+        let outcome = import_season_pack(
+            &conn,
+            1,
+            1,
+            "Some Show",
+            1,
+            &dest_root.to_string_lossy(),
+            &pack_dir,
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(outcome.episodes_imported, 2);
+        assert_eq!(outcome.episodes_already_had_better, 0);
+        assert_eq!(
+            std::fs::read(&existing).unwrap(),
+            b"pack e01",
+            "the dual-audio pack file must replace the locked sub-only file"
         );
 
         std::fs::remove_dir_all(&dir).unwrap();

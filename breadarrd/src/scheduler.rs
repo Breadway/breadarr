@@ -234,11 +234,11 @@ fn movie_needs_grab(conn: &Connection, media_item_id: i64) -> Result<bool> {
     Ok(!movie_has_in_flight_release(conn, media_item_id)?)
 }
 
-/// Upgrade-search counterpart to `movie_needs_grab`: same monitored/
-/// not-in-flight checks, but deliberately has no `has_file` gate: the
-/// entire point of an upgrade check is to run against a movie that already
-/// has a file, so this is eligibility for a *re-grab*, not a first grab.
-fn movie_eligible_for_upgrade(conn: &Connection, media_item_id: i64) -> Result<bool> {
+/// Monitored and not mid-grab, ignoring the lock: the shared base of
+/// `movie_eligible_for_upgrade` and the dub-over-locked exception in
+/// `process_item`, which applies its own locked gate once the candidate
+/// has been evaluated as an actual dub upgrade.
+fn movie_monitored_not_in_flight(conn: &Connection, media_item_id: i64) -> Result<bool> {
     let monitored: i64 = conn.query_row(
         "SELECT monitored FROM media_item WHERE id = ?1",
         params![media_item_id],
@@ -247,23 +247,46 @@ fn movie_eligible_for_upgrade(conn: &Connection, media_item_id: i64) -> Result<b
     if monitored == 0 {
         return Ok(false);
     }
-    if movie_has_in_flight_release(conn, media_item_id)? {
+    Ok(!movie_has_in_flight_release(conn, media_item_id)?)
+}
+
+/// Upgrade-search counterpart to `movie_needs_grab`: same monitored/
+/// not-in-flight checks, but deliberately has no `has_file` gate: the
+/// entire point of an upgrade check is to run against a movie that already
+/// has a file, so this is eligibility for a *re-grab*, not a first grab.
+fn movie_eligible_for_upgrade(conn: &Connection, media_item_id: i64) -> Result<bool> {
+    if !movie_monitored_not_in_flight(conn, media_item_id)? {
         return Ok(false);
     }
     // Same reasoning as the `upgrade_locked` check in
     // `enumerate_upgrade_targets`: a locally AV1-transcoded file is a
     // deliberate shrink, not something the upgrade loop should try to
     // replace with the next bigger HEVC/x264 release it finds.
-    let upgrade_locked: i64 = conn
-        .query_row(
-            "SELECT upgrade_locked FROM episode_file
-             WHERE media_item_id = ?1 AND episode_id IS NULL",
-            params![media_item_id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(0);
-    Ok(upgrade_locked == 0)
+    Ok(!movie_file_upgrade_locked(conn, media_item_id)?)
+}
+
+/// Whether the movie's tracked file is `upgrade_locked` (a completed
+/// local AV1 transcode). Any matching row counts, mirroring the
+/// importer's duplicate-row handling.
+fn movie_file_upgrade_locked(conn: &Connection, media_item_id: i64) -> Result<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM episode_file
+         WHERE media_item_id = ?1 AND episode_id IS NULL AND upgrade_locked != 0",
+        params![media_item_id],
+        |row| row.get(0),
+    )?;
+    Ok(n > 0)
+}
+
+/// Episode counterpart to `movie_file_upgrade_locked`.
+fn episode_file_upgrade_locked(conn: &Connection, episode_id: i64) -> Result<bool> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM episode_file
+         WHERE episode_id = ?1 AND upgrade_locked != 0",
+        params![episode_id],
+        |row| row.get(0),
+    )?;
+    Ok(n > 0)
 }
 
 fn movie_has_in_flight_release(conn: &Connection, media_item_id: i64) -> Result<bool> {
@@ -513,7 +536,7 @@ fn should_grab(new_score: f32, is_repack: bool, existing_best: Option<f32>, min_
 /// static quality rank must be at least the best rank already owned, and
 /// nothing owned may already be a dub (otherwise every cycle would re-grab
 /// the same dub forever).
-fn is_dub_upgrade(candidate: &ParsedRelease, existing: &[(f32, String)]) -> bool {
+pub(crate) fn is_dub_upgrade(candidate: &ParsedRelease, existing: &[(f32, String)]) -> bool {
     if !candidate.has_dub || existing.is_empty() {
         return false;
     }
@@ -655,7 +678,12 @@ async fn process_item(
         // live hestia queue was 139 already-owned movies for exactly this
         // reason. High-confidence auto-matches still use upgrade eligibility.
         let eligible = if use_upgrade_eligibility(upgrade_min_gain, needs_review) {
+            // A locked (transcoded) movie is only eligible for a dub
+            // candidate; the locked gate after `dub_upgrade` is computed
+            // below makes the final call, this just lets a dub candidate
+            // reach it instead of being filtered out here (ARR-38).
             movie_eligible_for_upgrade(conn, media_item.id)?
+                || (parsed.has_dub && movie_monitored_not_in_flight(conn, media_item.id)?)
         } else {
             movie_needs_grab(conn, media_item.id)?
         };
@@ -744,6 +772,25 @@ async fn process_item(
     // already in flight, and superseding it would download the same
     // episode twice.
     let dub_upgrade = upgrade_min_gain.is_some() && is_dub_upgrade(&parsed, &existing);
+
+    // An upgrade_locked file (a completed local AV1 transcode) may only
+    // be replaced by an actual dub upgrade. Anything else grabbing here
+    // would download in full and then be discarded at import by the
+    // lock check there: wasted bandwidth on every cycle, recorded as a
+    // grab that mysteriously vanishes from qBittorrent (ARR-38,
+    // verified live on the Beerus dual-audio grabs). Season packs are
+    // exempt here: their per-file lock handling happens at import,
+    // where other episodes in the pack may still be worth importing.
+    if upgrade_min_gain.is_some() && !dub_upgrade {
+        let locked = match (episode_id, season_pack_number) {
+            (Some(eid), _) => episode_file_upgrade_locked(conn, eid)?,
+            (None, None) => movie_file_upgrade_locked(conn, media_item.id)?,
+            (None, Some(_)) => false,
+        };
+        if locked {
+            return Ok(ProcessOutcome::NotBetterThanExisting);
+        }
+    }
 
     if !dub_upgrade
         && !should_grab(
@@ -1382,45 +1429,83 @@ const NEEDS_ATTENTION_CLAUSE: &str = "(COALESCE(p.flag_under_quality, 0) = 1 \
      OR COALESCE(p.flag_non_english_default_audio, 0) = 1 \
      OR COALESCE(p.corruption_status, '') IN ('probe_failed', 'decode_failed'))";
 
+/// Whether the owned file has no English audio track at all: the one
+/// probe-verified signal that a *dub* upgrade may exist for this item.
+/// This is a stronger statement than `flag_non_english_default_audio`
+/// (Japanese default with an English track present still counts as
+/// having English), and it is also the only signal that justifies
+/// spending an upgrade check on an `upgrade_locked` (locally
+/// transcoded) file: a dub is a categorical improvement worth
+/// re-transcoding for, where an ordinary re-release is exactly the
+/// re-inflation the lock exists to prevent (ARR-38).
+const DUB_MISSING_CLAUSE: &str = "(COALESCE(p.flag_no_english_audio, 0) = 1)";
+
+/// Priority tier for upgrade candidates (lower sorts first): files with
+/// no English audio at all first, since a dub may be waiting and the
+/// feed watch will never surface one for an owned episode; then other
+/// probe-flagged files; then clean files, which are checked for
+/// ordinary score/repack upgrades only.
+fn upgrade_tier(dub_missing: bool, needs_attention: bool) -> u8 {
+    if dub_missing {
+        0
+    } else if needs_attention {
+        1
+    } else {
+        2
+    }
+}
+
 /// Upgrade-search counterpart to `enumerate_search_targets`: the mirror
 /// image query: `has_file = 1`/`EXISTS episode_file` instead of `= 0`/
 /// `NOT EXISTS`, joined against `upgrade_state` instead of `search_state`,
 /// enumerating up to `budget` monitored-and-already-owned items due for an
 /// upgrade check.
 ///
-/// Anime TV is included only when a probe verifies a real problem
-/// (`NEEDS_ATTENTION_CLAUSE`), routed to Nyaa search the same way the manual
-/// per-media-item search already routes anime. Routine upgrade checks still
-/// skip clean anime files because acquisition is feed-driven, but that
-/// exclusion alone left a genuinely under-quality anime import with no
-/// recovery path: the feed watch ignores anything for an episode that
-/// already has a file, so a 480p import stayed 480p while a 1080p release
-/// and a 1080p REPACK were both available (ARR-16). The existing
-/// `upgrade_enabled` policy, budget and `upgrade_min_score_gain` threshold
-/// apply unchanged; this only makes flagged anime reach them.
+/// Anime TV is included routinely, routed to Nyaa search the same way
+/// the manual per-media-item search already routes anime. It used to be
+/// excluded unless probe-flagged (ARR-16's under-quality recovery), but
+/// that left clean sub-only anime with no path to a dub upgrade: the
+/// feed watch ignores anything for an episode that already has a file,
+/// so once the sub landed nothing ever looked for the dual-audio
+/// release. That is the normal case for an airing show, whose dub
+/// trails the sub by weeks, so anime now goes through the same routine
+/// checks as everything else (ARR-38). The `upgrade_enabled` policy,
+/// budget and `upgrade_min_score_gain` threshold are unchanged.
+///
+/// `upgrade_locked` files stay excluded unless they have no English
+/// audio at all (`DUB_MISSING_CLAUSE`): a locked file is a deliberate
+/// local shrink that ordinary upgrades must not re-inflate, but a dub
+/// is worth replacing (and re-transcoding) it for, and `process_item`'s
+/// locked gate plus the importer's dub exception enforce that split.
 ///
 /// Every target gets `upgrade_min_gain: Some(min_gain)`, which is what
 /// `process_item` uses both to bypass the normal `has_file` eligibility
 /// gates and to require a new candidate to beat the current file's score by
-/// more than a marginal amount (see `should_grab`).
+/// more than a marginal amount (see `should_grab`, and the dub
+/// exception in `is_dub_upgrade`).
 ///
-/// Ordering prioritizes `media_file_probe`-flagged files
-/// (`NEEDS_ATTENTION_CLAUSE`) ahead of everything else, so a limited budget
-/// lands on files with a real, ground-truth-verified problem before it's
-/// spent on routine re-checks of files nothing is actually wrong with. Due-
-/// ness (never-checked first, then most-overdue) is still the tiebreaker
-/// within each of those two priority tiers.
+/// Ordering is by priority tier (`upgrade_tier`): dub-missing files
+/// first, then other probe-flagged files, then clean files. Within a
+/// tier, newest air date (or movie year) sorts first, so a currently
+/// airing show's sub-only episodes, whose dubs are imminent, are checked
+/// ahead of a long-completed show's equally dub-missing backlog;
+/// due-ness (never-checked first, then most-overdue) and id break
+/// remaining ties. Due-ness still gates eligibility, so a just-checked
+/// item's exponential backoff keeps it out of the next cycle regardless
+/// of where its air date would sort it.
 fn enumerate_upgrade_targets(
     conn: &Connection,
     budget: usize,
     min_gain: f32,
 ) -> Result<Vec<SearchTarget>> {
-    let mut candidates: Vec<(SearchTarget, bool, Option<String>, String)> = Vec::new();
+    // (target, tier, last_checked_at, air_sort_key, id tiebreak key)
+    let mut candidates: Vec<(SearchTarget, u8, Option<String>, String, String)> = Vec::new();
 
     let mut stmt = conn.prepare(&format!(
         "SELECT e.id, e.media_item_id, m.title, e.season_number, e.episode_number, e.air_date,
                 us.last_checked_at, {NEEDS_ATTENTION_CLAUSE} AS needs_attention,
-                EXISTS (SELECT 1 FROM anime_mapping am WHERE am.tvdb_id = m.tvdb_id) AS is_anime
+                EXISTS (SELECT 1 FROM anime_mapping am WHERE am.tvdb_id = m.tvdb_id) AS is_anime,
+                {DUB_MISSING_CLAUSE} AS dub_missing
          FROM episode e
          JOIN media_item m ON m.id = e.media_item_id
          LEFT JOIN upgrade_state us ON us.episode_id = e.id
@@ -1430,16 +1515,11 @@ fn enumerate_upgrade_targets(
            AND e.monitored = 1 AND e.has_file = 1
            AND NOT EXISTS (SELECT 1 FROM release r WHERE r.episode_id = e.id
                            AND r.status IN ('grabbed','downloading'))
-           AND (ef.upgrade_locked IS NULL OR ef.upgrade_locked = 0)
-           -- Anime TV stays out of routine upgrade checks (the feed watch
-           -- covers new releases; repeated searches don't), but a
-           -- probe-flagged problem is exactly the case the feed watch
-           -- cannot recover: it ignores anything for an episode that
-           -- already has a file. Let those files through so the existing
-           -- upgrade machinery can replace them (ARR-16).
-           AND ((m.tvdb_id IS NULL OR m.tvdb_id NOT IN
-                 (SELECT tvdb_id FROM anime_mapping WHERE tvdb_id IS NOT NULL))
-                OR {NEEDS_ATTENTION_CLAUSE})
+           -- Locked (locally transcoded) files are only worth a check
+           -- when they have no English audio at all: the only upgrade
+           -- allowed to replace one is a dub (ARR-38).
+           AND (ef.upgrade_locked IS NULL OR ef.upgrade_locked = 0
+                OR {DUB_MISSING_CLAUSE})
            AND (us.last_checked_at IS NULL OR {})",
         UPGRADE_DUE_CLAUSE
             .replace("last_checked_at", "us.last_checked_at")
@@ -1451,9 +1531,11 @@ fn enumerate_upgrade_targets(
         title: String,
         season: i64,
         episode: i64,
+        air_date: Option<String>,
         last_checked_at: Option<String>,
         needs_attention: bool,
         is_anime: bool,
+        dub_missing: bool,
     }
     let rows: Vec<EpisodeCandidateRow> = stmt
         .query_map([], |row| {
@@ -1463,9 +1545,11 @@ fn enumerate_upgrade_targets(
                 title: row.get(2)?,
                 season: row.get(3)?,
                 episode: row.get(4)?,
+                air_date: row.get(5)?,
                 last_checked_at: row.get(6)?,
                 needs_attention: row.get(7)?,
                 is_anime: row.get(8)?,
+                dub_missing: row.get(9)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -1475,9 +1559,11 @@ fn enumerate_upgrade_targets(
         title,
         season,
         episode,
+        air_date,
         last_checked_at,
         needs_attention,
         is_anime,
+        dub_missing,
     } in rows
     {
         let route = if is_anime {
@@ -1496,8 +1582,11 @@ fn enumerate_upgrade_targets(
                 route,
                 upgrade_min_gain: Some(min_gain),
             },
-            needs_attention,
+            upgrade_tier(dub_missing, needs_attention),
             last_checked_at,
+            // Unknown air dates sort last within a tier (empty string is
+            // smallest, and the sort below is descending on this key).
+            air_date.unwrap_or_default(),
             format!("{episode_id:020}"),
         ));
     }
@@ -1507,7 +1596,8 @@ fn enumerate_upgrade_targets(
                 (m.anidb_id IS NOT NULL
                  OR m.tmdb_id IN (SELECT tmdb_id FROM anime_mapping WHERE tmdb_id IS NOT NULL)
                  OR m.tmdb_id IN (SELECT tmdb_id FROM anime_tmdb_movie)) AS is_anime_movie,
-                us.last_checked_at, {NEEDS_ATTENTION_CLAUSE} AS needs_attention
+                us.last_checked_at, {NEEDS_ATTENTION_CLAUSE} AS needs_attention,
+                {DUB_MISSING_CLAUSE} AS dub_missing
          FROM media_item m
          LEFT JOIN upgrade_state us ON us.media_item_id = m.id AND us.episode_id IS NULL
          LEFT JOIN episode_file ef ON ef.media_item_id = m.id AND ef.episode_id IS NULL
@@ -1517,6 +1607,10 @@ fn enumerate_upgrade_targets(
                        WHERE f.media_item_id = m.id AND f.episode_id IS NULL)
            AND NOT EXISTS (SELECT 1 FROM release r WHERE r.media_item_id = m.id
                            AND r.episode_id IS NULL AND r.status IN ('grabbed','downloading'))
+           -- Same locked rule as series above: only a dub-missing
+           -- locked movie is worth checking (ARR-38).
+           AND (ef.upgrade_locked IS NULL OR ef.upgrade_locked = 0
+                OR {DUB_MISSING_CLAUSE})
            AND (us.last_checked_at IS NULL OR {})",
         UPGRADE_DUE_CLAUSE
             .replace("last_checked_at", "us.last_checked_at")
@@ -1529,6 +1623,7 @@ fn enumerate_upgrade_targets(
         is_anime_movie: i64,
         last_checked_at: Option<String>,
         needs_attention: bool,
+        dub_missing: bool,
     }
     let rows: Vec<MovieCandidateRow> = stmt
         .query_map([], |row| {
@@ -1539,6 +1634,7 @@ fn enumerate_upgrade_targets(
                 is_anime_movie: row.get(3)?,
                 last_checked_at: row.get(4)?,
                 needs_attention: row.get(5)?,
+                dub_missing: row.get(6)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -1549,6 +1645,7 @@ fn enumerate_upgrade_targets(
         is_anime_movie,
         last_checked_at,
         needs_attention,
+        dub_missing,
     } in rows
     {
         let route = if is_anime_movie != 0 {
@@ -1567,19 +1664,25 @@ fn enumerate_upgrade_targets(
                 route,
                 upgrade_min_gain: Some(min_gain),
             },
-            needs_attention,
+            upgrade_tier(dub_missing, needs_attention),
             last_checked_at,
+            // Year is a movie's air-date equivalent for ordering: newest
+            // releases first within a tier, unknown years last.
+            year.map(|y| format!("{y:04}-01-01")).unwrap_or_default(),
             format!("{media_item_id:020}"),
         ));
     }
 
     candidates.sort_by(|a, b| {
-        // `!needs_attention` first so `true` (flagged) sorts ahead of
-        // `false`: `bool`'s `Ord` puts `false < true`.
-        (!a.1)
-            .cmp(&!b.1)
-            .then_with(|| a.2.cmp(&b.2))
+        // Tier first (dub-missing, then flagged, then clean), then
+        // newest air date / movie year first so currently airing shows
+        // are checked ahead of long-completed backlogs, then due-ness
+        // (never-checked sorts first: `None < Some` for `Option`), then
+        // id descending as a stable final tiebreak.
+        a.1.cmp(&b.1)
             .then_with(|| b.3.cmp(&a.3))
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| b.4.cmp(&a.4))
     });
     candidates.truncate(budget);
     Ok(candidates.into_iter().map(|(t, ..)| t).collect())
@@ -3091,10 +3194,12 @@ mod tests {
     }
 
     #[test]
-    fn enumerate_upgrade_targets_keeps_clean_anime_out_of_routine_checks() {
-        // Only probe-flagged anime gets pulled into the upgrade loop; a
-        // clean anime file stays covered solely by the feed watch, exactly
-        // as before.
+    fn enumerate_upgrade_targets_includes_clean_anime_in_routine_checks() {
+        // ARR-38: clean anime is now part of routine upgrade checks.
+        // Excluding it left sub-only episodes with no path to a dub
+        // upgrade, since the feed watch ignores owned episodes and a
+        // clean probe (1080p, subs present, English default or unset)
+        // says nothing about whether a dub release exists.
         let conn = Connection::open_in_memory().unwrap();
         crate::db::init(&conn).unwrap();
         conn.execute(
@@ -3127,9 +3232,86 @@ mod tests {
         )
         .unwrap();
 
-        assert!(enumerate_upgrade_targets(&conn, 10, 5.0)
-            .unwrap()
-            .is_empty());
+        let targets = enumerate_upgrade_targets(&conn, 10, 5.0).unwrap();
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].episode_id, Some(1));
+        assert_eq!(targets[0].route, SearchRoute::NyaaSearch);
+    }
+
+    #[test]
+    fn enumerate_upgrade_targets_includes_a_locked_dub_missing_episode() {
+        // ARR-38: an upgrade_locked (transcoded) episode with no English
+        // audio at all is worth checking, because the only thing that
+        // may replace it is a dub. A locked episode *with* English audio
+        // stays excluded (covered by
+        // `enumerate_upgrade_targets_excludes_an_upgrade_locked_episode`).
+        let conn = seeded_upgrade_conn_with_one_flagged_episode();
+        conn.execute(
+            "UPDATE episode_file SET upgrade_locked = 1 WHERE episode_id = 2",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE media_file_probe SET flag_no_english_audio = 1 WHERE episode_file_id = 2",
+            [],
+        )
+        .unwrap();
+        let targets = enumerate_upgrade_targets(&conn, 10, 5.0).unwrap();
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0].episode_id, Some(2));
+    }
+
+    #[test]
+    fn enumerate_upgrade_targets_orders_dub_missing_newest_first() {
+        // ARR-38 ordering: dub-missing tier first, newest air date first
+        // within the tier, then other flagged, then clean. A currently
+        // airing show's sub-only episodes must not wait behind a
+        // long-completed show's dub-missing backlog at a small budget.
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO media_item (id, kind, title, monitored, quality_profile_id, root_folder)
+             VALUES (1, 'series', 'Some Show', 1, 1, '/tmp')",
+            [],
+        )
+        .unwrap();
+        // (episode_id, air_date, probe flags sql)
+        let eps: &[(i64, &str, &str)] = &[
+            (1, "2026-01-01", ""),                        // clean
+            (2, "2026-06-01", ", flag_under_quality"),    // flagged only
+            (3, "2025-01-01", ", flag_no_english_audio"), // dub-missing, older
+            (4, "2026-09-01", ", flag_no_english_audio"), // dub-missing, newer
+            (5, "2026-12-01", ""),                        // clean but newest overall
+        ];
+        for (id, air_date, flags) in eps {
+            conn.execute(
+                "INSERT INTO episode (id, media_item_id, season_number, episode_number, air_date, monitored, has_file)
+                 VALUES (?1, 1, 1, ?1, ?2, 1, 1)",
+                params![id, air_date],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO episode_file (id, episode_id, media_item_id, path, size_bytes, subtitle_status)
+                 VALUES (?1, ?1, 1, ?2, 100, 'none')",
+                params![id, format!("/tmp/ep{id}.mkv")],
+            )
+            .unwrap();
+            conn.execute(
+                &format!(
+                    "INSERT INTO media_file_probe (episode_file_id, probed_at, probe_size_bytes, probe_mtime, corruption_status{flags})
+                     VALUES (?1, datetime('now'), 100, 0, 'probe_ok'{})",
+                    if flags.is_empty() { "" } else { ", 1" }
+                ),
+                params![id],
+            )
+            .unwrap();
+        }
+
+        let targets = enumerate_upgrade_targets(&conn, 10, 5.0).unwrap();
+        let order: Vec<Option<i64>> = targets.iter().map(|t| t.episode_id).collect();
+        // Dub-missing newest-first (4, 3), then flagged (2), then clean
+        // newest-first (5, 1): tier beats recency across tiers.
+        assert_eq!(order, vec![Some(4), Some(3), Some(2), Some(5), Some(1)]);
     }
 
     #[test]
