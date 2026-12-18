@@ -272,6 +272,21 @@ mod tests {
     }
 
     #[test]
+    fn health_flagged_and_duplicate_rows_are_keyboard_reachable() {
+        // ARR-48 follow-up: health flagged file rows and duplicate group
+        // rows open episodes on click, so they carry the same focusable
+        // row semantics as library, calendar, and stuck rows and route
+        // through the data-open-episode keyboard handler.
+        assert!(ADMIN_TEMPLATE.contains(
+            "data-open-episode=\"${f.media_item_id}\" data-open-episode-id=\"${f.episode_id == null ? '' : f.episode_id}\""
+        ));
+        assert!(ADMIN_TEMPLATE.contains(
+            "data-open-episode=\"${d.media_item_id}\" data-open-episode-id=\"${d.episode_id == null ? '' : d.episode_id}\""
+        ));
+        assert!(ADMIN_TEMPLATE.contains("else if (focused.dataset.openEpisode) openEpisode(focused.dataset.openEpisode, episodeArg);"));
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_TEMPLATE.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_TEMPLATE.contains("<title>breadarr requests</title>"));

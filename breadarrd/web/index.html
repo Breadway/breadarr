@@ -2098,7 +2098,7 @@
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe \u00b7 click a row to open its show or episode</span></div>
             ${flags.map(([label, files, cls]) => files.map(f => `
-              <div class="list-row clickable" onclick="openEpisode(${f.media_item_id}, ${f.episode_id == null ? 'null' : f.episode_id})">
+              <div class="list-row clickable" tabindex="0" role="button" data-open-episode="${f.media_item_id}" data-open-episode-id="${f.episode_id == null ? '' : f.episode_id}" aria-label="Open ${escHtml(f.media_title)}${f.episode_label ? ' ' + escHtml(f.episode_label) : ''} details" onclick="openEpisode(${f.media_item_id}, ${f.episode_id == null ? 'null' : f.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                     <span class="pill-badge ${cls}">${label}</span>
@@ -2108,7 +2108,7 @@
                 </div>
               </div>`).join('')).join('')}
             ${lh.duplicate_groups.map(d => `
-              <div class="list-row clickable" onclick="openEpisode(${d.media_item_id}, ${d.episode_id == null ? 'null' : d.episode_id})">
+              <div class="list-row clickable" tabindex="0" role="button" data-open-episode="${d.media_item_id}" data-open-episode-id="${d.episode_id == null ? '' : d.episode_id}" aria-label="Open ${escHtml(d.media_title)}${d.episode_label ? ' ' + escHtml(d.episode_label) : ''} details" onclick="openEpisode(${d.media_item_id}, ${d.episode_id == null ? 'null' : d.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm);">
                     <span class="pill-badge pill-warn">Duplicate (${d.paths.length} copies)</span>
