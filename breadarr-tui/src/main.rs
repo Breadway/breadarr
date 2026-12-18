@@ -1,4 +1,5 @@
 mod app;
+mod breadbug;
 mod ui;
 
 use std::io;
@@ -18,6 +19,11 @@ use app::{App, Focus, LibraryRoots, StuckSection, Tab};
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    breadbug::enable(
+        "arr",
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADARR_TUI_TEST_PANIC_AFTER_TICKS",
+    );
     let config = Config::load()?;
     let base_url = format!("http://{}", config.daemon.listen_addr);
     let client = DaemonClient::new(base_url, &config.daemon.api_token)?;
@@ -50,6 +56,7 @@ async fn run(
     let mut last_refresh = tokio::time::Instant::now() - Duration::from_secs(10);
 
     loop {
+        breadbug::tick();
         app.poll_background().await;
         app.expire_status();
 
