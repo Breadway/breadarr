@@ -505,7 +505,9 @@
       confirmDeleteShow: false,
       confirmDeleteFile: null,
       busy: false,
-      authNeeded: false
+      authNeeded: false,
+      profileDetailId: null,
+      refreshPending: false
     };
 
     document.getElementById('brand-addr').textContent = location.host;
@@ -674,68 +676,169 @@
       if (el) el.scrollTop = 0;
     }
 
-    function switchTab(tab, keepDetail) {
+    /* Hash routing: tabs, library and profile detail pages, and the
+       library and requests filters live in location.hash so views can
+       be linked, bookmarked and restored with Back and Forward.
+       Navigation pushes a history entry; filter tweaks replace it, so
+       typing in the library filter does not flood the Back stack. */
+    let applyingRoute = false;
+
+    function currentRouteHash() {
+      if (state.tab === 'library' && state.detailId) return '#/library/' + state.detailId;
+      if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
+        return '#/profiles/' + (state.profileDetailId || state.profileDetail.id);
+      }
+      const params = new URLSearchParams();
+      if (state.tab === 'library') {
+        if (state.libraryFilter !== 'all') params.set('f', state.libraryFilter);
+        if (state.librarySort !== 'title') params.set('sort', state.librarySort);
+        if (state.libraryQuery) params.set('q', state.libraryQuery);
+      }
+      if (state.tab === 'requests' && state.requestsFilter !== 'all') params.set('f', state.requestsFilter);
+      const qs = params.toString();
+      return '#/' + state.tab + (qs ? '?' + qs : '');
+    }
+
+    function writeHash(push) {
+      const h = currentRouteHash();
+      if (location.hash === h) return;
+      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+    }
+
+    function parseRouteHash() {
+      const raw = (location.hash || '').replace(/^#\/?/, '');
+      const qmark = raw.indexOf('?');
+      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
+      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
+      const parts = path.split('/').filter(Boolean);
+      const tab = Object.prototype.hasOwnProperty.call(TAB_TITLES, parts[0]) ? parts[0] : 'library';
+      let detailId = null;
+      let profileId = null;
+      if (tab === 'library' && parts[1] && /^\d+$/.test(parts[1])) detailId = parseInt(parts[1], 10);
+      if (tab === 'profiles' && parts[1] && /^\d+$/.test(parts[1])) profileId = parseInt(parts[1], 10);
+      return { tab, detailId, profileId, params };
+    }
+
+    function applyFilterParams(route) {
+      const params = route.params;
+      if (route.tab === 'library' && !route.detailId) {
+        const f = params.get('f');
+        state.libraryFilter = ['all', 'series', 'movies', 'missing', 'unmonitored'].includes(f) ? f : 'all';
+        const s = params.get('sort');
+        state.librarySort = ['title', 'missing', 'kind'].includes(s) ? s : 'title';
+        state.libraryQuery = (params.get('q') || '').slice(0, 200);
+      }
+      if (route.tab === 'requests') {
+        const f = params.get('f');
+        state.requestsFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
+      }
+    }
+
+    function applyRouteFromHash(isBoot) {
+      const route = parseRouteHash();
+      applyingRoute = true;
+      try {
+        applyFilterParams(route);
+        if (route.detailId) {
+          state.detailId = route.detailId;
+          state.detail = null;
+          state.detailError = '';
+          state.confirmDeleteShow = false;
+          state.confirmDeleteFile = null;
+          switchTab('library', true, isBoot);
+          document.getElementById('topbar-title').textContent = 'Library Detail';
+        } else if (route.profileId) {
+          state.profileDetailId = route.profileId;
+          switchTab('profiles', false, isBoot);
+        } else {
+          state.profileDetailId = null;
+          switchTab(route.tab, false, isBoot);
+        }
+      } finally {
+        applyingRoute = false;
+      }
+      writeHash(false);
+    }
+
+    window.addEventListener('popstate', () => applyRouteFromHash(false));
+
+    function setLibraryFilter(f) { state.libraryFilter = f; render(); writeHash(false); }
+    function setLibrarySort(v) { state.librarySort = v; render(); writeHash(false); }
+    function setLibraryQuery(v) { state.libraryQuery = v; render(); focusInput('lib-filter-input'); writeHash(false); }
+    function setRequestsFilter(f) { state.requestsFilter = f; render(); writeHash(false); }
+
+    function switchTab(tab, keepDetail, isBackground) {
       state.tab = tab;
       if (!keepDetail) { state.detailId = null; state.detail = null; }
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
       state.profileDetail = null;
+      if (!applyingRoute) state.profileDetailId = null;
       document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
       const activeNav = document.querySelector('.nav-item.active');
       if (activeNav) activeNav.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || tab;
       render();
       scrollMainTop();
-      refresh();
+      refresh(isBackground);
+      if (!applyingRoute) writeHash(true);
     }
 
     async function refresh(isBackground) {
-      const apiOpts = isBackground ? { background: true } : {};
-      if (state.busy) return;
+      if (state.busy) { state.refreshPending = true; return; }
       state.busy = true;
       try {
-        switch (state.tab) {
-          case 'library':
-            if (state.detailId) {
-              try {
-                state.detail = await api('/media/' + state.detailId, apiOpts);
-                state.detailError = '';
-              } catch (e) {
-                state.detail = null;
-                state.detailError = e.message;
+        let again = true;
+        while (again) {
+          again = false;
+          state.refreshPending = false;
+          const apiOpts = isBackground ? { background: true } : {};
+          try {
+            switch (state.tab) {
+              case 'library':
+                if (state.detailId) {
+                  try {
+                    state.detail = await api('/media/' + state.detailId, apiOpts);
+                    state.detailError = '';
+                  } catch (e) {
+                    state.detail = null;
+                    state.detailError = e.message;
+                  }
+                } else {
+                  state.library = await api('/media', apiOpts);
+                  state.detailError = '';
+                }
+                break;
+              case 'add':
+                if (!state.roots) state.roots = await api('/library/roots', apiOpts);
+                break;
+              case 'requests': state.requests = await api('/requests', apiOpts); break;
+              case 'calendar': state.calendar = await api('/calendar', apiOpts); break;
+              case 'review': state.review = await api('/review', apiOpts); break;
+              case 'stuck': state.stuck = await api('/stuck', apiOpts); break;
+              case 'history': state.releases = await api('/releases', apiOpts); break;
+              case 'health':
+                state.healthDetail = await api('/health/detail', apiOpts);
+                state.libraryHealth = await api('/library/health', apiOpts);
+                renderCyclePill();
+                break;
+              case 'profiles': {
+                const fresh = await api('/quality-profiles', apiOpts);
+                state.profiles = fresh;
+                const wanted = state.profileDetailId || (state.profileDetail && state.profileDetail.id);
+                state.profileDetail = wanted ? (fresh.find(pp => pp.id === wanted) || null) : null;
+                if (wanted && !state.profileDetail) state.profileDetailId = null;
+                if (state.profileDetail) writeHash(false);
+                break;
               }
-            } else {
-              state.library = await api('/media', apiOpts);
-              state.detailError = '';
             }
-            break;
-          case 'add':
-            if (!state.roots) state.roots = await api('/library/roots', apiOpts);
-            break;
-          case 'requests': state.requests = await api('/requests', apiOpts); break;
-          case 'calendar': state.calendar = await api('/calendar', apiOpts); break;
-          case 'review': state.review = await api('/review', apiOpts); break;
-          case 'stuck': state.stuck = await api('/stuck', apiOpts); break;
-          case 'history': state.releases = await api('/releases', apiOpts); break;
-          case 'health':
-            state.healthDetail = await api('/health/detail', apiOpts);
-            state.libraryHealth = await api('/library/health', apiOpts);
-            renderCyclePill();
-            break;
-          case 'profiles':
-            if (state.profileDetail) {
-              const fresh = await api('/quality-profiles', apiOpts);
-              state.profiles = fresh;
-              state.profileDetail = fresh.find(p => p.id === state.profileDetail.id) || null;
-            } else {
-              state.profiles = await api('/quality-profiles', apiOpts);
-            }
-            break;
+            updateBadges();
+            render();
+          } catch (e) {
+            setStatus('error: ' + e.message);
+          }
+          if (state.refreshPending) again = true;
         }
-        updateBadges();
-        render();
-      } catch (e) {
-        setStatus('error: ' + e.message);
       } finally {
         state.busy = false;
       }
@@ -825,12 +928,12 @@
         <div class="view-stack">
           <div class="toolbar">
             <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="state.libraryFilter='${k}'; render();">${l}</button>`).join('')}
+              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="setLibraryFilter('${k}')">${l}</button>`).join('')}
             </div>
             <div class="toolbar-group">
               <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" value="${escHtml(state.libraryQuery)}"
-                oninput="state.libraryQuery=this.value; render(); focusInput('lib-filter-input');" />
-              <select class="input" style="cursor:pointer;" onchange="state.librarySort=this.value; render();">
+                oninput="setLibraryQuery(this.value)" />
+              <select class="input" style="cursor:pointer;" onchange="setLibrarySort(this.value)">
                 <option value="title" ${state.librarySort === 'title' ? 'selected' : ''}>Sort: Title</option>
                 <option value="missing" ${state.librarySort === 'missing' ? 'selected' : ''}>Sort: Missing Desc</option>
                 <option value="kind" ${state.librarySort === 'kind' ? 'selected' : ''}>Sort: Kind</option>
@@ -857,6 +960,7 @@
       render();
       scrollMainTop();
       refresh();
+      if (!applyingRoute) writeHash(true);
     }
 
     function backToLibrary() {
@@ -866,9 +970,11 @@
       document.getElementById('topbar-title').textContent = 'Library';
       render();
       scrollMainTop();
+      if (!applyingRoute) writeHash(true);
     }
 
     function renderDetailError() {
+      if (!state.detailError) return '<div class="view-stack"><div class="card"><span class="dim">Loading detail...</span></div></div>';
       return `
         <div class="view-stack">
           <div class="card">
@@ -1306,7 +1412,7 @@
           </div>
           <div class="toolbar">
             <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.requestsFilter === k ? 'active' : ''}" onclick="state.requestsFilter='${k}'; render();">${l}</button>`).join('')}
+              ${filters.map(([k, l]) => `<button class="chip ${state.requestsFilter === k ? 'active' : ''}" onclick="setRequestsFilter('${k}')">${l}</button>`).join('')}
             </div>
             <div class="toolbar-group">
               <a class="btn secondary" href="/request" style="text-decoration:none;">Open User Portal</a>
@@ -1601,8 +1707,16 @@
         </div>`;
     }
     function openProfile(id) {
+      state.profileDetailId = id;
       state.profileDetail = state.profiles.find(p => p.id === id) || null;
       if (state.profileDetail) render();
+      if (!applyingRoute) writeHash(true);
+    }
+    function closeProfile() {
+      state.profileDetail = null;
+      state.profileDetailId = null;
+      render();
+      if (!applyingRoute) writeHash(true);
     }
     function renderProfileDetail() {
       const p = state.profileDetail;
@@ -1627,7 +1741,7 @@
       return `
         <div class="view-stack">
           <div class="toolbar">
-            <button class="btn" onclick="state.profileDetail=null; render();">\u2190 Back to Profiles</button>
+            <button class="btn" onclick="closeProfile()">\u2190 Back to Profiles</button>
             <div class="toolbar-group">
               <button class="btn" onclick="resetWeights()">Reset Defaults</button>
               <button class="btn suggested-action" onclick="saveWeights()">Save Weights</button>
@@ -1722,7 +1836,7 @@
     (async () => {
       await checkDaemon();
       try { state.requests = await api('/requests', { background: true }); } catch (_) {}
-      await refresh(true);
+      applyRouteFromHash(true);
       updateBadges();
     })();
   </script>

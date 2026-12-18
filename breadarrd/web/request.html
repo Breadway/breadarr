@@ -237,6 +237,74 @@
 
     let pollTimer = null;
 
+    /* Hash routing for the portal: tabs, the household status
+       filter and the discover query live in location.hash so views
+       can be linked and restored. Tab navigation pushes a history
+       entry; filter and query tweaks replace it. */
+    let applyingRoute = false;
+
+    function currentPortalHash() {
+      const params = new URLSearchParams();
+      if (state.portalTab === 'discover') {
+        if (state.searchQuery) params.set('q', state.searchQuery);
+      } else if (state.statusFilter !== 'all') {
+        params.set('f', state.statusFilter);
+      }
+      const qs = params.toString();
+      return '#/' + state.portalTab + (qs ? '?' + qs : '');
+    }
+
+    function writePortalHash(push) {
+      const h = currentPortalHash();
+      if (location.hash === h) return;
+      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+    }
+
+    function parsePortalRoute() {
+      const raw = (location.hash || '').replace(/^#\/?/, '');
+      const qmark = raw.indexOf('?');
+      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
+      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
+      const tab = ['requests', 'discover', 'shared'].includes(path) ? path : 'requests';
+      const f = params.get('f');
+      const statusFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
+      return { tab, statusFilter, query: (params.get('q') || '').slice(0, 200) };
+    }
+
+    function applyRouteFromHash(fetch) {
+      const route = parsePortalRoute();
+      applyingRoute = true;
+      try {
+        state.portalTab = route.tab;
+        state.statusFilter = route.statusFilter;
+        if (route.tab === 'discover') state.searchQuery = route.query;
+        render();
+      } finally {
+        applyingRoute = false;
+      }
+      writePortalHash(false);
+      if (fetch && state.signedIn) {
+        refreshRequests();
+        if (route.tab === 'discover' && route.query) runSearch();
+      }
+      return route;
+    }
+
+    window.addEventListener('popstate', () => applyRouteFromHash(true));
+
+    function goPortalTab(tab) {
+      state.portalTab = tab;
+      render();
+      if (!applyingRoute) writePortalHash(true);
+    }
+
+    function setStatusFilter(f) {
+      state.statusFilter = f;
+      render();
+      writePortalHash(false);
+    }
+
+
     async function bootstrap() {
       try {
         state.currentUser = await api('/portal/auth/me');
@@ -245,10 +313,11 @@
         state.signedIn = false;
       }
       try {
-        render();
+        applyRouteFromHash(false);
         if (state.signedIn) {
           await refreshRequests();
           schedulePoll();
+          if (state.portalTab === 'discover' && state.searchQuery) runSearch();
         }
       } catch (e) {
         // Never leave the initial "Loading..." placeholder up forever on a
@@ -324,8 +393,7 @@
         state.signedIn = true;
         state.loginPending = false;
         toast('Signed in via Jellyfin as @' + resp.user.username);
-        render();
-        await refreshRequests();
+        applyRouteFromHash(true);
         schedulePoll();
       } catch (e) {
         state.loginPending = false;
@@ -492,7 +560,7 @@
         <div class="card empty-state">
           <div style="font-weight:700; margin-bottom:6px;">No requests here yet</div>
           <div class="dim" style="margin-bottom:var(--space-md);">Search for a show or movie to submit a request.</div>
-          <button class="btn suggested-action" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
+          <button class="btn suggested-action" onclick="goPortalTab('discover')">Discover &amp; Request</button>
         </div>`;
       return `
         <div class="stats-grid">
@@ -503,7 +571,7 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); flex-wrap:wrap;">
           <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
-            ${filters.map(([k, label]) => `<button class="chip ${state.statusFilter === k ? 'active' : ''}" onclick="state.statusFilter='${k}'; render();">${label}</button>`).join('')}
+            ${filters.map(([k, label]) => `<button class="chip ${state.statusFilter === k ? 'active' : ''}" onclick="setStatusFilter('${k}')">${label}</button>`).join('')}
           </div>
           <button class="btn suggested-action" onclick="state.portalTab='discover'; render();">+ Request Show / Movie</button>
         </div>
@@ -577,9 +645,9 @@
                 </div>
               </div>
               <nav class="portal-nav">
-                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" onclick="state.portalTab='requests'; render();">My Requests</button>
-                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
-                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" onclick="state.portalTab='shared'; render();">Household Feed</button>
+                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" onclick="goPortalTab('requests')">My Requests</button>
+                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" onclick="goPortalTab('discover')">Discover &amp; Request</button>
+                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" onclick="goPortalTab('shared')">Household Feed</button>
               </nav>
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
@@ -641,6 +709,7 @@
     let searchDebounce = null;
     function onSearchInput(value) {
       state.searchQuery = value;
+      writePortalHash(false);
       clearTimeout(searchDebounce);
       searchDebounce = setTimeout(runSearch, 450);
     }
@@ -748,8 +817,8 @@
         await api('/requests', { method: 'POST', body });
         closeRequestModal();
         toast('Request submitted for admin approval');
-        state.portalTab = 'requests';
         state.statusFilter = 'all';
+        goPortalTab('requests');
         await refreshRequests();
         runSearch();
       } catch (e) { toast(e.message, true); }
