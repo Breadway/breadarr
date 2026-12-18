@@ -2397,7 +2397,7 @@
             <button class="btn ${state.profileConfirmDiscard ? 'destructive-action' : ''}" id="profile-back-btn" onclick="profileBack()">${state.profileConfirmDiscard ? 'Confirm Discard Changes' : '\u2190 Back to Profiles'}</button>
             <div class="toolbar-group">
               <button class="btn ${state.profileConfirmReset ? 'destructive-action' : ''}" id="profile-reset-btn"${pendingAttrs('save-weights')} onclick="resetWeights()">${state.profileConfirmReset ? 'Confirm Reset to Defaults' : 'Reset Defaults'}</button>
-              <button class="btn suggested-action" id="profile-save-btn"${pendingAttrs('save-weights')} onclick="saveWeights()" ${dirty ? '' : 'disabled'}>${busyLabel('save-weights', 'Saving...', 'Save Weights')}</button>
+              <button class="btn suggested-action" id="profile-save-btn"${pendingAttrs('save-weights')} onclick="saveWeights()" ${dirty || isPending('save-weights') ? '' : 'disabled'}>${busyLabel('save-weights', 'Saving...', 'Save Weights')}</button>
             </div>
           </div>
           ${actionErrorPill('save-weights')}
