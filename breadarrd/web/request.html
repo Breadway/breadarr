@@ -224,6 +224,7 @@
       searchQuery: '',
       searchResults: [],
       searchLoading: false,
+      loginPending: false,
       myRequests: [],
       feedRequests: [],
       lastError: '',
@@ -291,20 +292,45 @@
       render();
     }
 
+    /* Login failures stay inline: a toast that auto-dismisses left
+       people retyping a password with nothing saying why it failed.
+       The pending state disables the button and guards re-entry, so a
+       double click or an Enter repeat cannot submit twice. */
+    function setLoginError(msg) {
+      const el = document.getElementById('login-error');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.style.display = msg ? '' : 'none';
+    }
+    function setLoginPending(pending) {
+      const btn = document.getElementById('login-btn');
+      if (btn) {
+        btn.disabled = pending;
+        btn.textContent = pending ? 'Signing in...' : 'Sign in with Jellyfin';
+      }
+    }
     async function doLogin() {
+      if (state.loginPending) return;
       const username = document.getElementById('login-user').value.trim();
       const password = document.getElementById('login-pass').value;
-      if (!username) { toast('Enter your Jellyfin username', true); return; }
+      if (!username) { setLoginError('Enter your Jellyfin username'); document.getElementById('login-user').focus(); return; }
+      if (!password) { setLoginError('Enter your Jellyfin password'); document.getElementById('login-pass').focus(); return; }
+      state.loginPending = true;
+      setLoginError('');
+      setLoginPending(true);
       try {
         const resp = await api('/portal/auth/login', { method: 'POST', body: { username, password } });
         state.currentUser = resp.user;
         state.signedIn = true;
+        state.loginPending = false;
         toast('Signed in via Jellyfin as @' + resp.user.username);
         render();
         await refreshRequests();
         schedulePoll();
       } catch (e) {
-        toast(e.message, true);
+        state.loginPending = false;
+        setLoginPending(false);
+        setLoginError(e.message);
       }
     }
 
@@ -340,15 +366,16 @@
             </div>
             <div class="form-field">
               <label class="dim">Jellyfin Username</label>
-              <input id="login-user" class="input" placeholder="e.g. maya"
-                onkeydown="if(event.key==='Enter') doLogin()" autofocus />
+              <input id="login-user" class="input" placeholder="e.g. maya" autocomplete="username" name="username"
+                oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" autofocus />
             </div>
             <div class="form-field">
               <label class="dim">Password</label>
-              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password"
-                onkeydown="if(event.key==='Enter') doLogin()" />
+              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password" autocomplete="current-password" name="password"
+                oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" />
             </div>
-            <button class="btn suggested-action" style="width:100%; padding:10px 16px;" onclick="doLogin()">Sign in with Jellyfin</button>
+            <div id="login-error" class="pill-badge pill-err" role="alert" style="display:none; white-space:normal; justify-content:center;"></div>
+            <button id="login-btn" class="btn suggested-action" style="width:100%; padding:10px 16px;" onclick="doLogin()">Sign in with Jellyfin</button>
             <div class="dim" style="text-align:center;">
               Credentials are checked directly by your Jellyfin server and never stored by breadarr.
             </div>
@@ -356,7 +383,7 @@
           <div style="display:flex; align-items:center; gap:var(--space-md);">
             <span class="dim">bread-theme accent:</span>
             <div class="theme-swatches">${themeSwatches()}</div>
-            <a class="btn secondary" href="/admin">Admin</a>
+            <a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in, not your Jellyfin login. Household accounts will be asked for credentials they do not have.">Admin console</a>
           </div>
         </div>
       `;
@@ -558,7 +585,7 @@
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
               <div class="theme-swatches">${themeSwatches()}</div>
               <span class="pill-badge pill-jellyfin">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
-              <a class="btn secondary" href="/admin">Admin</a>
+              ${user.is_admin ? '<a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in on top of Jellyfin.">Admin console</a>' : ''}
               <button class="btn secondary" onclick="doLogout()">Sign out</button>
             </div>
           </div>

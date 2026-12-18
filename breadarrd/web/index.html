@@ -144,6 +144,15 @@
       font-size: var(--font-size-secondary); color: var(--muted);
     }
     .status-feedback { color: var(--accent); font-weight: 700; }
+    .auth-banner {
+      grid-area: main; align-self: start; justify-self: stretch;
+      margin: var(--space-md) var(--space-xl) 0; z-index: 6;
+      display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+      background: var(--surface-elevated); color: var(--on-surface);
+      border: 1px solid var(--status-err); border-radius: var(--radius-primary);
+      padding: var(--space-sm) var(--space-md); font-size: var(--font-size-secondary);
+    }
+    .auth-banner[hidden] { display: none; }
 
     @media (max-width: 900px) {
       .mobile-only { display: inline-flex; }
@@ -342,6 +351,12 @@
 
     <main class="main" id="main-content"></main>
 
+    <div class="auth-banner" id="auth-banner" role="alert" hidden>
+      <span>Daemon API token required: data may be stale or empty until you sign in.</span>
+      <button class="btn secondary" onclick="openAuthModal()">Enter token</button>
+      <button class="btn secondary" onclick="dismissAuthBanner()">Dismiss</button>
+    </div>
+
     <footer class="statusbar">
       <div>
         <span class="status-feedback" id="status-msg"></span>
@@ -489,7 +504,8 @@
       candidatesEpisodeId: null,
       confirmDeleteShow: false,
       confirmDeleteFile: null,
-      busy: false
+      busy: false,
+      authNeeded: false
     };
 
     document.getElementById('brand-addr').textContent = location.host;
@@ -502,6 +518,12 @@
 
     async function api(path, options = {}) {
       const opts = Object.assign({ headers: {} }, options);
+      /* Background calls (poll, boot load, daemon check) must not seize
+         the screen with the token modal: they raise the persistent
+         auth banner and badge instead. Interactive calls still open
+         the modal so the fix is one click away from the failed action. */
+      const background = !!opts.background;
+      delete opts.background;
       opts.headers = Object.assign(authHeaders(), opts.headers);
       if (opts.body && typeof opts.body !== 'string') {
         opts.body = JSON.stringify(opts.body);
@@ -514,19 +536,20 @@
         throw new Error("Can't reach the server - check your connection.");
       }
       if (res.status === 401) {
-        openAuthModal();
+        if (background) noteAuthNeeded(); else openAuthModal();
         throw new Error('unauthorized: enter the daemon API token');
       }
       if (res.status === 403) {
         // A valid but non-admin portal session: the only fix from here is
         // an admin account or a bearer token.
-        openAuthModal();
+        if (background) noteAuthNeeded(); else openAuthModal();
         throw new Error('administrator access required');
       }
       if (!res.ok) {
         const text = (await res.text()).trim();
         throw new Error(text || ('HTTP ' + res.status));
       }
+      clearAuthNeeded();
       if (res.status === 204) return null;
       const ct = res.headers.get('content-type') || '';
       return ct.includes('application/json') ? res.json() : res.text();
@@ -573,6 +596,38 @@
       openModalEl('auth-modal');
     }
     function closeAuthModal() { closeModalEl('auth-modal'); }
+
+    /* Persistent auth signalling for background failures: the sidebar
+       badge flips to an error pill and a dismissible banner sits over
+       the main pane until a call succeeds again. */
+    function updateAuthBadge() {
+      const badge = document.getElementById('auth-badge');
+      if (!badge) return;
+      if (state.authNeeded) {
+        badge.textContent = 'AUTH !';
+        badge.className = 'pill-badge pill-err';
+      } else {
+        badge.textContent = state.token ? 'TOKEN' : 'OPEN';
+        badge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
+      }
+    }
+    function noteAuthNeeded() {
+      state.authNeeded = true;
+      updateAuthBadge();
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = false;
+    }
+    function clearAuthNeeded() {
+      if (!state.authNeeded) return;
+      state.authNeeded = false;
+      updateAuthBadge();
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = true;
+    }
+    function dismissAuthBanner() {
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = true;
+    }
     function openHelpModal() { openModalEl('help-modal'); }
     function closeHelpModal() { closeModalEl('help-modal'); }
 
@@ -586,12 +641,10 @@
       pill.className = 'pill-badge ' + (state.daemonUp ? 'pill-ok' : 'pill-err');
       if (!state.daemonUp) return;
       try {
-        state.healthDetail = await api('/health/detail');
+        state.healthDetail = await api('/health/detail', { background: true });
         renderCyclePill();
-      } catch (_) { /* auth modal already opened if needed */ }
-      const authBadge = document.getElementById('auth-badge');
-      authBadge.textContent = state.token ? 'TOKEN' : 'OPEN';
-      authBadge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
+      } catch (_) { /* background failure: banner and badge already updated */ }
+      updateAuthBadge();
     }
 
     function renderCyclePill() {
@@ -636,7 +689,8 @@
       refresh();
     }
 
-    async function refresh() {
+    async function refresh(isBackground) {
+      const apiOpts = isBackground ? { background: true } : {};
       if (state.busy) return;
       state.busy = true;
       try {
@@ -644,37 +698,37 @@
           case 'library':
             if (state.detailId) {
               try {
-                state.detail = await api('/media/' + state.detailId);
+                state.detail = await api('/media/' + state.detailId, apiOpts);
                 state.detailError = '';
               } catch (e) {
                 state.detail = null;
                 state.detailError = e.message;
               }
             } else {
-              state.library = await api('/media');
+              state.library = await api('/media', apiOpts);
               state.detailError = '';
             }
             break;
           case 'add':
-            if (!state.roots) state.roots = await api('/library/roots');
+            if (!state.roots) state.roots = await api('/library/roots', apiOpts);
             break;
-          case 'requests': state.requests = await api('/requests'); break;
-          case 'calendar': state.calendar = await api('/calendar'); break;
-          case 'review': state.review = await api('/review'); break;
-          case 'stuck': state.stuck = await api('/stuck'); break;
-          case 'history': state.releases = await api('/releases'); break;
+          case 'requests': state.requests = await api('/requests', apiOpts); break;
+          case 'calendar': state.calendar = await api('/calendar', apiOpts); break;
+          case 'review': state.review = await api('/review', apiOpts); break;
+          case 'stuck': state.stuck = await api('/stuck', apiOpts); break;
+          case 'history': state.releases = await api('/releases', apiOpts); break;
           case 'health':
-            state.healthDetail = await api('/health/detail');
-            state.libraryHealth = await api('/library/health');
+            state.healthDetail = await api('/health/detail', apiOpts);
+            state.libraryHealth = await api('/library/health', apiOpts);
             renderCyclePill();
             break;
           case 'profiles':
             if (state.profileDetail) {
-              const fresh = await api('/quality-profiles');
+              const fresh = await api('/quality-profiles', apiOpts);
               state.profiles = fresh;
               state.profileDetail = fresh.find(p => p.id === state.profileDetail.id) || null;
             } else {
-              state.profiles = await api('/quality-profiles');
+              state.profiles = await api('/quality-profiles', apiOpts);
             }
             break;
         }
@@ -1657,7 +1711,7 @@
       if (document.querySelector('.modal-backdrop.open')) return;
       if (state.disapproveTargetId) return;
       try {
-        state.requests = await api('/requests');
+        state.requests = await api('/requests', { background: true });
         updateBadges();
         render();
       } catch (_) { /* transient */ }
@@ -1667,8 +1721,8 @@
     // loaded up front so the sidebar badge is meaningful immediately.
     (async () => {
       await checkDaemon();
-      try { state.requests = await api('/requests'); } catch (_) {}
-      await refresh();
+      try { state.requests = await api('/requests', { background: true }); } catch (_) {}
+      await refresh(true);
       updateBadges();
     })();
   </script>
