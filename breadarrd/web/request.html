@@ -890,17 +890,50 @@
       if (kind === 'series') loadRequestSeasons();
     }
 
-    function latestSeasonNumber(seasons) {
-      if (!seasons.length) return null;
-      let best = seasons[0];
+    function todayString() {
+      const now = new Date();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${now.getFullYear()}-${month}-${day}`;
+    }
+
+    // Earliest known air date for a season summary: first_air_date is the
+    // minimum episode air date in the season, and latest_air_date is the
+    // maximum. When only latest_air_date is present it is the sole known
+    // date, so it stands in as the earliest known date.
+    function seasonStartDate(season) {
+      const date = season.first_air_date || season.latest_air_date || '';
+      return date ? String(date).slice(0, 10) : '';
+    }
+
+    // A season counts as started only when a known air date falls on or
+    // before today. A future first episode date means the season has not
+    // aired yet, and a season with no dates cannot be shown to have aired.
+    function seasonHasStarted(season, today) {
+      const start = seasonStartDate(season);
+      return !!start && start <= today;
+    }
+
+    // Latest started season, ranked by start date then season number.
+    // Fallback: when no season has started (every season is future dated
+    // or undated), return null so nothing is preselected. Submission then
+    // stays blocked by requestSeasonValidationError until the user makes
+    // an explicit selection, rather than silently defaulting to an
+    // unaired season. The Latest season only action uses the same helper
+    // and therefore also selects nothing in that case.
+    function latestSeasonNumber(seasons, today = todayString()) {
+      let best = null;
+      let bestStart = '';
       for (const season of seasons) {
-        const bestDate = best.latest_air_date || '';
-        const date = season.latest_air_date || '';
-        if (date > bestDate || (date === bestDate && season.season_number > best.season_number)) {
+        if (!seasonHasStarted(season, today)) continue;
+        const start = seasonStartDate(season);
+        if (!best || start > bestStart
+          || (start === bestStart && season.season_number > best.season_number)) {
           best = season;
+          bestStart = start;
         }
       }
-      return best.season_number;
+      return best ? best.season_number : null;
     }
 
     function defaultSeasonSelection(seasons) {
@@ -980,6 +1013,7 @@
         } else {
           const validationError = requestSeasonValidationError();
           const selectedCount = state.requestSelectedSeasons.length;
+          const anyStarted = state.requestSeasons.some(s => seasonHasStarted(s, todayString()));
           const rows = state.requestSeasons.map(s => {
             const checked = state.requestSelectedSeasons.includes(s.season_number);
             const aired = s.first_air_date || s.latest_air_date
@@ -993,7 +1027,8 @@
           }).join('');
           seasonPicker = `
             <div class="form-field">
-              <label class="dim">Seasons to request (defaults to the latest aired season)</label>
+              <label class="dim">Seasons to request (latest aired season preselected when one has aired)</label>
+              ${anyStarted ? '' : `<div class="dim">No season has aired yet, so nothing is preselected. Select a season explicitly to request it.</div>`}
               <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
                 <button class="btn secondary" onclick="selectLatestRequestSeason()">Latest season only</button>
                 <button class="btn secondary" onclick="selectAllRequestSeasons()">Select all seasons</button>
