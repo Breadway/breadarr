@@ -231,8 +231,10 @@
       actionError: '',
       modalOpener: null,
       requestTarget: null,
-      requestScopeMode: 'all',
-      requestSeason: 1
+      requestSeasons: [],
+      requestSeasonsLoading: false,
+      requestSeasonsError: '',
+      requestSelectedSeasons: []
     };
 
     let pollTimer = null;
@@ -610,8 +612,8 @@
               placeholder="Search TV shows, anime, and movies to request..."
               value="${escHtml(state.searchQuery)}"
               oninput="onSearchInput(this.value)"
-              onkeydown="if(event.key==='Enter') runSearch()" />
-            <button class="btn" onclick="runSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
+              onkeydown="if(event.key==='Enter') submitSearch()" />
+            <button class="btn" onclick="submitSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
           </div>
           <div class="dim" style="margin-top:var(--space-sm);">
             Searches TVDB and TMDB together and marks titles already in your library or already requested.
@@ -702,30 +704,56 @@
     }
 
     let searchDebounce = null;
+    let searchSeq = 0;
+    function restoreDiscoverFocus() {
+      const input = document.getElementById('discover-search');
+      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
     function onSearchInput(value) {
       state.searchQuery = value;
       writePortalHash(false);
       clearTimeout(searchDebounce);
+      searchSeq += 1;
+      if (!value.trim()) {
+        state.searchResults = [];
+        state.searchLoading = false;
+        render();
+        restoreDiscoverFocus();
+        return;
+      }
       searchDebounce = setTimeout(runSearch, 450);
+    }
+    function submitSearch() {
+      clearTimeout(searchDebounce);
+      runSearch();
     }
 
     async function runSearch() {
+      const seq = ++searchSeq;
       const q = state.searchQuery.trim();
-      if (!q) { state.searchResults = []; render(); return; }
+      if (!q) {
+        state.searchResults = [];
+        state.searchLoading = false;
+        render();
+        restoreDiscoverFocus();
+        return;
+      }
       state.searchLoading = true;
       render();
       try {
-        state.searchResults = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        const results = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        if (seq !== searchSeq) return;
+        state.searchResults = results;
         state.actionError = '';
       } catch (e) {
+        if (seq !== searchSeq) return;
         state.searchResults = [];
         state.actionError = e.message;
         toast(e.message, true);
       }
       state.searchLoading = false;
       render();
-      const input = document.getElementById('discover-search');
-      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      restoreDiscoverFocus();
     }
 
     function openRequestModalByKey(kind, externalId) {
@@ -736,8 +764,10 @@
     function openRequestModal(kind, externalId, title, year) {
       state.modalOpener = document.activeElement;
       state.requestTarget = { kind, external_id: externalId, title, year };
-      state.requestScopeMode = 'all';
-      state.requestSeason = 1;
+      state.requestSeasons = [];
+      state.requestSeasonsLoading = kind === 'series';
+      state.requestSeasonsError = '';
+      state.requestSelectedSeasons = [];
       document.getElementById('req-modal-title').textContent = 'Request: ' + title + (year ? ' (' + year + ')' : '');
       document.getElementById('req-modal-sub').textContent = 'Requesting as @' + (state.currentUser ? state.currentUser.username : '?') + ' (Jellyfin)';
       renderRequestModalBody();
@@ -747,26 +777,159 @@
         const first = document.querySelector('#request-modal input, #request-modal select, #request-modal button');
         if (first) first.focus();
       }, 0);
+      if (kind === 'series') loadRequestSeasons();
+    }
+
+    function todayString() {
+      const now = new Date();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${now.getFullYear()}-${month}-${day}`;
+    }
+
+    // Earliest known air date for a season summary: first_air_date is the
+    // minimum episode air date in the season, and latest_air_date is the
+    // maximum. When only latest_air_date is present it is the sole known
+    // date, so it stands in as the earliest known date.
+    function seasonStartDate(season) {
+      const date = season.first_air_date || season.latest_air_date || '';
+      return date ? String(date).slice(0, 10) : '';
+    }
+
+    // A season counts as started only when a known air date falls on or
+    // before today. A future first episode date means the season has not
+    // aired yet, and a season with no dates cannot be shown to have aired.
+    function seasonHasStarted(season, today) {
+      const start = seasonStartDate(season);
+      return !!start && start <= today;
+    }
+
+    // Latest started season, ranked by start date then season number.
+    // Fallback: when no season has started (every season is future dated
+    // or undated), return null so nothing is preselected. Submission then
+    // stays blocked by requestSeasonValidationError until the user makes
+    // an explicit selection, rather than silently defaulting to an
+    // unaired season. The Latest season only action uses the same helper
+    // and therefore also selects nothing in that case.
+    function latestSeasonNumber(seasons, today = todayString()) {
+      let best = null;
+      let bestStart = '';
+      for (const season of seasons) {
+        if (!seasonHasStarted(season, today)) continue;
+        const start = seasonStartDate(season);
+        if (!best || start > bestStart
+          || (start === bestStart && season.season_number > best.season_number)) {
+          best = season;
+          bestStart = start;
+        }
+      }
+      return best ? best.season_number : null;
+    }
+
+    function defaultSeasonSelection(seasons) {
+      const latest = latestSeasonNumber(seasons);
+      return latest == null ? [] : [latest];
+    }
+
+    async function loadRequestSeasons() {
+      const t = state.requestTarget;
+      if (!t || t.kind !== 'series') return;
+      const forId = String(t.external_id);
+      state.requestSeasonsLoading = true;
+      state.requestSeasonsError = '';
+      renderRequestModalBody();
+      const stillOpenForThisTitle = () =>
+        state.requestTarget && String(state.requestTarget.external_id) === forId;
+      try {
+        const seasons = await api('/portal/seasons?tvdb_id=' + encodeURIComponent(forId));
+        if (!stillOpenForThisTitle()) return;
+        state.requestSeasons = Array.isArray(seasons) ? seasons : [];
+        state.requestSelectedSeasons = defaultSeasonSelection(state.requestSeasons);
+      } catch (e) {
+        if (!stillOpenForThisTitle()) return;
+        state.requestSeasons = [];
+        state.requestSelectedSeasons = [];
+        state.requestSeasonsError = e.message;
+      }
+      state.requestSeasonsLoading = false;
+      renderRequestModalBody();
+    }
+
+    function toggleRequestSeason(seasonNumber, checked) {
+      const selected = new Set(state.requestSelectedSeasons);
+      if (checked) selected.add(seasonNumber);
+      else selected.delete(seasonNumber);
+      state.requestSelectedSeasons = Array.from(selected).sort((a, b) => a - b);
+      renderRequestModalBody();
+    }
+
+    function selectLatestRequestSeason() {
+      state.requestSelectedSeasons = defaultSeasonSelection(state.requestSeasons);
+      renderRequestModalBody();
+    }
+
+    function selectAllRequestSeasons() {
+      state.requestSelectedSeasons = state.requestSeasons.map(s => s.season_number);
+      renderRequestModalBody();
+    }
+
+    function requestSeasonValidationError() {
+      if (!state.requestTarget || state.requestTarget.kind !== 'series') return '';
+      if (state.requestSeasonsLoading) return 'Loading the season list.';
+      if (state.requestSeasonsError) return 'Season list unavailable: ' + state.requestSeasonsError;
+      if (!state.requestSeasons.length) return 'No regular seasons found for this title in the catalog.';
+      if (!state.requestSelectedSeasons.length) return 'Select at least one season.';
+      const known = new Set(state.requestSeasons.map(s => s.season_number));
+      if (state.requestSelectedSeasons.some(n => !known.has(n))) {
+        return 'A selected season is not in the catalog season list.';
+      }
+      return '';
     }
 
     function renderRequestModalBody() {
       const t = state.requestTarget;
       if (!t) return;
-      const seasonPicker = t.kind === 'series' ? `
-        <div class="form-field">
-          <label class="dim">What to request</label>
-          <select class="input compact" onchange="state.requestScopeMode=this.value; renderRequestModalBody();">
-            <option value="all" ${state.requestScopeMode === 'all' ? 'selected' : ''}>All seasons</option>
-            <option value="season" ${state.requestScopeMode === 'season' ? 'selected' : ''}>One specific season</option>
-          </select>
-        </div>
-        ${state.requestScopeMode === 'season' ? `
-          <div class="form-field">
-            <label class="dim">Season number</label>
-            <input class="input compact" type="number" min="1" value="${state.requestSeason}"
-              oninput="state.requestSeason=parseInt(this.value,10)||1" />
-          </div>` : ''}
-      ` : '';
+      let seasonPicker = '';
+      if (t.kind === 'series') {
+        if (state.requestSeasonsLoading) {
+          seasonPicker = `<div class="dim">Loading seasons from the catalog...</div>`;
+        } else if (state.requestSeasonsError) {
+          seasonPicker = `
+            <div class="pill-badge pill-err" style="white-space:normal;">Season list unavailable: ${escHtml(state.requestSeasonsError)}</div>
+            <div class="dim">Picking a season by number alone is disabled: submit is blocked until the catalog season list loads.</div>
+            <div><button class="btn secondary" onclick="loadRequestSeasons()">Retry season list</button></div>`;
+        } else if (!state.requestSeasons.length) {
+          seasonPicker = `<div class="dim">No regular seasons found for this title in the catalog. Submission is blocked rather than guessing a season number.</div>`;
+        } else {
+          const validationError = requestSeasonValidationError();
+          const selectedCount = state.requestSelectedSeasons.length;
+          const anyStarted = state.requestSeasons.some(s => seasonHasStarted(s, todayString()));
+          const rows = state.requestSeasons.map(s => {
+            const checked = state.requestSelectedSeasons.includes(s.season_number);
+            const aired = s.first_air_date || s.latest_air_date
+              ? ` <span class="dim">aired ${escHtml(s.latest_air_date && s.first_air_date && s.latest_air_date !== s.first_air_date ? s.first_air_date + ' to ' + s.latest_air_date : (s.first_air_date || s.latest_air_date))}</span>`
+              : '';
+            return `
+              <label class="list-row" style="display:flex;">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleRequestSeason(${s.season_number}, this.checked)" style="accent-color:var(--accent);" />
+                <span>Season ${s.season_number}: <strong>${s.episode_count} episode${s.episode_count === 1 ? '' : 's'}</strong>${aired}</span>
+              </label>`;
+          }).join('');
+          seasonPicker = `
+            <div class="form-field">
+              <label class="dim">Seasons to request (latest aired season preselected when one has aired)</label>
+              ${anyStarted ? '' : `<div class="dim">No season has aired yet, so nothing is preselected. Select a season explicitly to request it.</div>`}
+              <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
+                <button class="btn secondary" onclick="selectLatestRequestSeason()">Latest season only</button>
+                <button class="btn secondary" onclick="selectAllRequestSeasons()">Select all seasons</button>
+              </div>
+              <div class="boxed-list" style="display:flex; flex-direction:column; gap:var(--space-xs);">${rows}</div>
+              <div class="dim">${selectedCount} of ${state.requestSeasons.length} season(s) selected${selectedCount === state.requestSeasons.length ? ': all seasons' : ''}</div>
+              ${validationError ? `<div class="pill-badge pill-err" style="white-space:normal;">${escHtml(validationError)}</div>` : ''}
+            </div>`;
+        }
+      }
+      const submitDisabled = t.kind === 'series' && !!requestSeasonValidationError();
       document.getElementById('req-modal-body').innerHTML = `
         ${seasonPicker}
         <div class="form-field">
@@ -778,7 +941,7 @@
         </div>
         <div style="display:flex; justify-content:flex-end; gap:var(--space-sm); margin-top:var(--space-xs);">
           <button class="btn" onclick="closeRequestModal()">Cancel</button>
-          <button class="btn suggested-action" onclick="submitRequest()">Submit Request</button>
+          <button class="btn suggested-action" onclick="submitRequest()" ${submitDisabled ? 'disabled' : ''}>Submit Request</button>
         </div>
       `;
     }
@@ -797,15 +960,37 @@
     async function submitRequest() {
       const t = state.requestTarget;
       if (!t) return;
+      const validationError = requestSeasonValidationError();
+      if (validationError) {
+        toast(validationError, true);
+        renderRequestModalBody();
+        return;
+      }
       const note = document.getElementById('req-note');
-      const season = t.kind === 'series' && state.requestScopeMode === 'season' ? state.requestSeason : null;
+      let seasonNumbers = [];
+      let season = null;
+      let scope = 'Movie';
+      if (t.kind === 'series') {
+        const selected = [...state.requestSelectedSeasons].sort((a, b) => a - b);
+        if (selected.length === state.requestSeasons.length) {
+          scope = 'All seasons';
+        } else if (selected.length === 1) {
+          season = selected[0];
+          seasonNumbers = selected;
+          scope = 'Season ' + season;
+        } else {
+          seasonNumbers = selected;
+          scope = 'Seasons ' + selected.join(', ');
+        }
+      }
       const body = {
         kind: t.kind,
         external_id: String(t.external_id),
         title: t.title,
         year: t.year,
-        scope: t.kind === 'movie' ? 'Movie' : (season ? 'Season ' + season : 'All seasons'),
+        scope,
         season_number: season,
+        season_numbers: seasonNumbers,
         note: note ? note.value.trim() : ''
       };
       try {

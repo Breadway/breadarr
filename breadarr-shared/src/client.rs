@@ -247,26 +247,45 @@ impl DaemonClient {
         &self,
         media_item_id: i64,
         candidate: &ReleaseCandidate,
+        override_gate: bool,
     ) -> Result<()> {
-        self.grab_candidate(&format!("/media/{media_item_id}/candidates"), candidate)
-            .await
+        self.grab_candidate(
+            &format!("/media/{media_item_id}/candidates"),
+            candidate,
+            override_gate,
+        )
+        .await
     }
 
     pub async fn grab_episode_candidate(
         &self,
         episode_id: i64,
         candidate: &ReleaseCandidate,
+        override_gate: bool,
     ) -> Result<()> {
-        self.grab_candidate(&format!("/episode/{episode_id}/candidates"), candidate)
-            .await
+        self.grab_candidate(
+            &format!("/episode/{episode_id}/candidates"),
+            candidate,
+            override_gate,
+        )
+        .await
     }
 
-    async fn grab_candidate(&self, path: &str, candidate: &ReleaseCandidate) -> Result<()> {
+    async fn grab_candidate(
+        &self,
+        path: &str,
+        candidate: &ReleaseCandidate,
+        override_gate: bool,
+    ) -> Result<()> {
         let req = GrabCandidateRequest {
             raw_title: candidate.raw_title.clone(),
             link: candidate.link.clone(),
             guid: candidate.guid.clone(),
             source_id: candidate.source_id,
+            override_gate,
+            rejected_reason: candidate.rejected_reason.clone(),
+            seeders: candidate.seeders,
+            size_bytes: candidate.size_bytes,
         };
         self.client
             .post(format!("{}{path}", self.base_url))

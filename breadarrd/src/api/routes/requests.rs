@@ -63,16 +63,43 @@ fn normalize_create(
     }
     if req.kind == "movie" {
         req.season_number = None;
+        req.season_numbers = Vec::new();
     }
-    if let Some(season) = req.season_number {
-        if !(1..=1000).contains(&season) {
-            return Err(bad("season_number must be between 1 and 1000"));
+    if req.season_numbers.len() > 1000 {
+        return Err(bad("season_numbers must contain at most 1000 seasons"));
+    }
+    let mut seasons: Vec<i64> = if !req.season_numbers.is_empty() {
+        req.season_numbers.clone()
+    } else if let Some(season) = req.season_number {
+        vec![season]
+    } else {
+        Vec::new()
+    };
+    for season in &seasons {
+        if !(1..=1000).contains(season) {
+            return Err(bad("season numbers must be between 1 and 1000"));
         }
     }
-    req.scope = match (req.kind.as_str(), req.season_number) {
+    seasons.sort_unstable();
+    seasons.dedup();
+    req.season_numbers = seasons.clone();
+    req.season_number = if seasons.len() == 1 {
+        Some(seasons[0])
+    } else {
+        None
+    };
+    req.scope = match (req.kind.as_str(), seasons.len()) {
         ("movie", _) => "Movie".to_string(),
-        (_, Some(season)) => format!("Season {season}"),
-        _ => "All seasons".to_string(),
+        (_, 0) => "All seasons".to_string(),
+        (_, 1) => format!("Season {}", seasons[0]),
+        _ => format!(
+            "Seasons {}",
+            seasons
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     };
     Ok(req)
 }
@@ -404,17 +431,35 @@ pub async fn approve(
                 }
             };
             if !already_tracked {
-                if let Some(season) = row.season_number {
-                    conn.execute(
-                        "UPDATE episode SET monitored = (season_number = ?2) WHERE media_item_id = ?1",
-                        rusqlite::params![media_item_id, season],
-                    )
-                    .map_err(internal)?;
-                    conn.execute(
-                        "UPDATE season SET monitored = (season_number = ?2) WHERE media_item_id = ?1",
-                        rusqlite::params![media_item_id, season],
-                    )
-                    .map_err(internal)?;
+                let seasons: Vec<i64> = if !row.season_numbers.is_empty() {
+                    row.season_numbers.clone()
+                } else if let Some(season) = row.season_number {
+                    vec![season]
+                } else {
+                    Vec::new()
+                };
+                if !seasons.is_empty() {
+                    let placeholders = seasons
+                        .iter()
+                        .enumerate()
+                        .map(|(index, _)| format!("?{}", index + 2))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    for table in ["episode", "season"] {
+                        let sql = format!(
+                            "UPDATE {table} SET monitored = (season_number IN ({placeholders})) WHERE media_item_id = ?1"
+                        );
+                        let mut sql_params: Vec<Box<dyn rusqlite::ToSql>> =
+                            vec![Box::new(media_item_id)];
+                        for season in &seasons {
+                            sql_params.push(Box::new(*season));
+                        }
+                        conn.execute(
+                            &sql,
+                            rusqlite::params_from_iter(sql_params.iter().map(|p| p.as_ref())),
+                        )
+                        .map_err(internal)?;
+                    }
                 }
             }
             if !request_store::set_media_item(&conn, id, media_item_id).map_err(internal)? {
@@ -539,4 +584,55 @@ pub async fn disapprove(
         ));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn create(kind: &str, season_number: Option<i64>, season_numbers: Vec<i64>) -> CreateMediaRequest {
+        CreateMediaRequest {
+            kind: kind.into(),
+            external_id: "111".into(),
+            title: "Show".into(),
+            year: Some(2020),
+            scope: "ignored".into(),
+            season_number,
+            season_numbers,
+            note: None,
+        }
+    }
+
+    #[test]
+    fn normalize_sorts_and_dedupes_a_multi_season_selection() {
+        let req = normalize_create(create("series", None, vec![3, 1, 3]))
+            .expect("valid seasons");
+        assert_eq!(req.season_numbers, vec![1, 3]);
+        assert_eq!(req.season_number, None);
+        assert_eq!(req.scope, "Seasons 1, 3");
+    }
+
+    #[test]
+    fn normalize_keeps_the_legacy_single_season_shape() {
+        let req = normalize_create(create("series", Some(2), Vec::new()))
+            .expect("valid season");
+        assert_eq!(req.season_numbers, vec![2]);
+        assert_eq!(req.season_number, Some(2));
+        assert_eq!(req.scope, "Season 2");
+    }
+
+    #[test]
+    fn normalize_rejects_out_of_range_seasons() {
+        assert!(normalize_create(create("series", Some(0), Vec::new())).is_err());
+        assert!(normalize_create(create("series", None, vec![1, 1001])).is_err());
+    }
+
+    #[test]
+    fn normalize_clears_seasons_for_a_movie() {
+        let req = normalize_create(create("movie", Some(4), vec![4]))
+            .expect("movie seasons are cleared");
+        assert_eq!(req.season_number, None);
+        assert!(req.season_numbers.is_empty());
+        assert_eq!(req.scope, "Movie");
+    }
 }

@@ -464,10 +464,22 @@ fn draw_candidates(frame: &mut Frame, area: Rect, app: &App, media_title: &str) 
             ]))
         })
         .collect();
+    let selected_rejected = app
+        .candidates_state
+        .selected()
+        .and_then(|idx| app.candidates.get(idx))
+        .is_some_and(|c| c.rejected_reason.is_some());
+    let hint = if selected_rejected {
+        "Enter twice: grab anyway (gate override)  Esc: cancel"
+    } else {
+        "Enter: grab  Esc: cancel"
+    };
     let list = List::new(items)
-        .block(Block::default().borders(Borders::ALL).title(format!(
-            "{media_title}: candidates (Enter: grab  Esc: cancel)"
-        )))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(format!("{media_title}: candidates ({hint})")),
+        )
         .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
     let mut state = app.candidates_state.clone();
     frame.render_stateful_widget(list, area, &mut state);

@@ -346,6 +346,10 @@ pub struct App {
     /// Which episode the current `candidates` list was fetched for:
     /// `None` means it was fetched for the open movie itself.
     pub candidates_episode_id: Option<i64>,
+    /// Raw title of a gate rejected candidate whose first Enter press
+    /// armed the override confirm. A second Enter on the same candidate
+    /// grabs it anyway with the explicit override flag.
+    pub candidates_override_armed_for: Option<String>,
 
     /// Set by a first `x` press in the Library detail view; a second press
     /// while this is `true` actually deletes. Any other key clears it. A
@@ -416,6 +420,7 @@ impl App {
             candidates: Vec::new(),
             candidates_state: ListState::default(),
             candidates_episode_id: None,
+            candidates_override_armed_for: None,
             confirm_delete: false,
             confirm_delete_file: false,
             quality_profiles: Vec::new(),
@@ -1020,6 +1025,8 @@ impl App {
 
     /// Grabs whichever candidate is currently selected in the picker
     /// overlay, then returns to the normal detail view and refreshes it.
+    /// A gate rejected candidate needs a second Enter on the same row
+    /// before it grabs anyway.
     pub async fn grab_selected_candidate(&mut self) {
         let Some(idx) = self.candidates_state.selected() else {
             return;
@@ -1027,18 +1034,28 @@ impl App {
         let Some(candidate) = self.candidates.get(idx).cloned() else {
             return;
         };
+        let override_gate = candidate.rejected_reason.is_some();
+        if override_gate && self.candidates_override_armed_for.as_deref() != Some(candidate.raw_title.as_str()) {
+            self.candidates_override_armed_for = Some(candidate.raw_title.clone());
+            let reason = candidate.rejected_reason.as_deref().unwrap_or("gate rejected");
+            self.set_status(format!(
+                "gate rejected ({reason}): press Enter again to grab anyway"
+            ));
+            return;
+        }
+        self.candidates_override_armed_for = None;
         let Some(media_item_id) = self.detail.as_ref().map(|d| d.id) else {
             return;
         };
         let result = match self.candidates_episode_id {
             Some(episode_id) => {
                 self.client
-                    .grab_episode_candidate(episode_id, &candidate)
+                    .grab_episode_candidate(episode_id, &candidate, override_gate)
                     .await
             }
             None => {
                 self.client
-                    .grab_movie_candidate(media_item_id, &candidate)
+                    .grab_movie_candidate(media_item_id, &candidate, override_gate)
                     .await
             }
         };
@@ -1058,6 +1075,7 @@ impl App {
         self.candidates.clear();
         self.candidates_state.select(None);
         self.candidates_episode_id = None;
+        self.candidates_override_armed_for = None;
         self.focus = Focus::List;
     }
 

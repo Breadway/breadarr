@@ -11,7 +11,7 @@ use axum::response::IntoResponse;
 use axum::Extension;
 use axum::Json;
 use breadarr_shared::dto::{
-    PortalCatalogResult, PortalLoginRequest, PortalLoginResponse, PortalUser,
+    PortalCatalogResult, PortalLoginRequest, PortalLoginResponse, PortalSeasonSummary, PortalUser,
 };
 use serde::Deserialize;
 
@@ -225,4 +225,134 @@ pub async fn search_catalog(
         });
     }
     Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+pub struct PortalSeasonsParams {
+    tvdb_id: String,
+}
+
+/// Groups a TVDB episode list into regular seasons with episode counts and
+/// aired date ranges. Season 0 holds specials, which the request flow
+/// cannot select (series requests start at season 1), so it is excluded.
+fn season_summaries(
+    episodes: &[crate::metadata::EpisodeInfo],
+) -> Vec<PortalSeasonSummary> {
+    use std::collections::BTreeMap;
+    #[derive(Default)]
+    struct Acc {
+        episode_count: i64,
+        first_air_date: Option<String>,
+        latest_air_date: Option<String>,
+    }
+    let mut by_season: BTreeMap<i64, Acc> = BTreeMap::new();
+    for episode in episodes {
+        if episode.season_number == 0 {
+            continue;
+        }
+        let acc = by_season
+            .entry(i64::from(episode.season_number))
+            .or_default();
+        acc.episode_count += 1;
+        if let Some(date) = episode
+            .air_date
+            .as_deref()
+            .map(str::trim)
+            .filter(|date| !date.is_empty())
+        {
+            let replace_first = acc
+                .first_air_date
+                .as_deref()
+                .is_none_or(|current| date < current);
+            if replace_first {
+                acc.first_air_date = Some(date.to_string());
+            }
+            let replace_latest = acc
+                .latest_air_date
+                .as_deref()
+                .is_none_or(|current| date > current);
+            if replace_latest {
+                acc.latest_air_date = Some(date.to_string());
+            }
+        }
+    }
+    by_season
+        .into_iter()
+        .map(|(season_number, acc)| PortalSeasonSummary {
+            season_number,
+            episode_count: acc.episode_count,
+            first_air_date: acc.first_air_date,
+            latest_air_date: acc.latest_air_date,
+        })
+        .collect()
+}
+
+/// Regular seasons that actually exist for one TVDB series, for the
+/// portal request modal. Errors are reported plainly so the picker can
+/// show why submission is blocked instead of falling back to a bare
+/// season number.
+pub async fn seasons(
+    State(state): State<AppState>,
+    Query(params): Query<PortalSeasonsParams>,
+) -> Result<Json<Vec<PortalSeasonSummary>>, (StatusCode, String)> {
+    let tvdb_id = params.tvdb_id.trim();
+    let valid_id = !tvdb_id.is_empty()
+        && tvdb_id.chars().all(|c| c.is_ascii_digit())
+        && tvdb_id.parse::<i64>().is_ok_and(|id| id > 0);
+    if !valid_id {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "tvdb_id must be a positive numeric id".into(),
+        ));
+    }
+    let Some(tvdb) = &state.tvdb else {
+        return Err((
+            StatusCode::PRECONDITION_FAILED,
+            "tvdb.api_key is not configured".into(),
+        ));
+    };
+    let episodes = tvdb.episodes(tvdb_id).await.map_err(|e| {
+        tracing::warn!(error = %e, tvdb_id, "portal seasons fetch failed");
+        (
+            StatusCode::BAD_GATEWAY,
+            "could not fetch series seasons from TVDB".to_string(),
+        )
+    })?;
+    Ok(Json(season_summaries(&episodes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn episode(season: u32, air_date: Option<&str>) -> crate::metadata::EpisodeInfo {
+        crate::metadata::EpisodeInfo {
+            season_number: season,
+            episode_number: 1,
+            absolute_number: None,
+            title: None,
+            air_date: air_date.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn season_summaries_group_counts_dates_and_skip_specials() {
+        let summaries = season_summaries(&[
+            episode(0, Some("2024-01-01")),
+            episode(2, Some("2023-03-01")),
+            episode(1, Some("2020-01-08")),
+            episode(1, Some("2020-01-01")),
+            episode(2, None),
+            episode(2, Some("2023-01-01")),
+        ]);
+        assert_eq!(summaries.len(), 2);
+        assert_eq!(summaries[0].season_number, 1);
+        assert_eq!(summaries[0].episode_count, 2);
+        assert_eq!(summaries[0].first_air_date.as_deref(), Some("2020-01-01"));
+        assert_eq!(summaries[0].latest_air_date.as_deref(), Some("2020-01-08"));
+        assert_eq!(summaries[1].season_number, 2);
+        assert_eq!(summaries[1].episode_count, 3);
+        assert_eq!(summaries[1].first_air_date.as_deref(), Some("2023-01-01"));
+        assert_eq!(summaries[1].latest_air_date.as_deref(), Some("2023-03-01"));
+    }
 }
