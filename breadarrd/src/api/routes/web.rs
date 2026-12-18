@@ -60,6 +60,30 @@ mod tests {
     }
 
     #[test]
+    fn admin_async_actions_have_pending_and_row_error_states() {
+        // ARR-50: actions disable their initiating button with a busy
+        // label and report failures on the affected row or card, and
+        // first loads render skeleton rows instead of empty-state text.
+        for needle in [
+            "function runAction",
+            "pendingActions",
+            "actionErrorPill",
+            "pendingAttrs",
+            "aria-busy",
+            "skeletonRows",
+            "viewIsLoading",
+            "Searching...",
+            "Saving...",
+            "Approving...",
+        ] {
+            assert!(
+                ADMIN_HTML.contains(needle),
+                "admin UI is missing async action state support: {needle}"
+            );
+        }
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_HTML.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_HTML.contains("<title>breadarr requests</title>"));
