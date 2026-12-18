@@ -153,6 +153,13 @@ mod tests {
     }
 
     #[test]
+    fn library_badge_counts_only_monitored_missing_and_hides_at_zero() {
+        assert!(ADMIN_TEMPLATE.contains("m.monitored ? (m.missing_count || 0) : 0"));
+        assert!(ADMIN_TEMPLATE.contains("missingBadge.style.display = missing ? 'inline-flex' : 'none'"));
+        assert!(ADMIN_TEMPLATE.contains("id=\"badge-missing\" style=\"display:none\""));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
