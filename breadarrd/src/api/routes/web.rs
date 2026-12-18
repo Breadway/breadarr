@@ -72,6 +72,7 @@ mod tests {
             "aria-busy",
             "skeletonRows",
             "viewIsLoading",
+            "state.loadFailed[state.tab] = true;",
             "Searching...",
             "Saving...",
             "Approving...",
@@ -81,6 +82,13 @@ mod tests {
                 "admin UI is missing async action state support: {needle}"
             );
         }
+        // Rework: a foreground first-load failure renders right after
+        // marking the view failed, so the skeleton is replaced instead
+        // of staying on screen after the footer error fades.
+        assert!(ADMIN_HTML.contains(
+            "state.loadFailed[state.tab] = true;\n          setStatus('error: ' + e.message);"
+        ));
+        assert!(ADMIN_HTML.contains("if (!background) {\n          state.loadFailed[state.tab] = true;"));
     }
 
     #[test]

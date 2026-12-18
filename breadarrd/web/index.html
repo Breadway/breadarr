@@ -1059,6 +1059,10 @@
         if (!background) {
           state.loadFailed[state.tab] = true;
           setStatus('error: ' + e.message);
+          // Render now so the failure state replaces the skeleton
+          // instead of leaving first-load loading text on screen
+          // after the footer error fades.
+          render();
         }
       } finally {
         state.busy = false;
