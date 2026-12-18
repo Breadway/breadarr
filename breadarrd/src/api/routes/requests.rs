@@ -185,8 +185,28 @@ async fn summaries_for(
     Ok(out)
 }
 
+/// Household view of one summary (ARR-49): release filenames, internal
+/// scores, release lifecycle states, and raw qBittorrent state strings
+/// are operator detail. The request status pill plus progress, speed,
+/// and ETA already tell a household user everything useful, so non-admin
+/// responses drop the release fields and coarse-grain the download
+/// state. The `failed` value survives because the portal branches on it
+/// to explain a failed grab instead of drawing an empty progress bar.
+fn household_summary(summary: &mut MediaRequestSummary) {
+    summary.release_raw_title = None;
+    summary.release_status = None;
+    summary.release_score = None;
+    if let Some(download) = &mut summary.download {
+        download.state = match download.state.as_str() {
+            "failed" | "error" | "missingFiles" => "failed".to_string(),
+            "searching" | "metaDL" | "connecting" => "searching".to_string(),
+            _ => "downloading".to_string(),
+        };
+    }
+}
+
 /// Admin gets everyone's requests; a signed-in Jellyfin user gets only
-/// their own.
+/// their own, with release internals stripped (see `household_summary`).
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -196,22 +216,30 @@ pub async fn list(
     } else {
         principal.username()
     };
-    Ok(Json(summaries_for(&state, username).await?))
+    let mut summaries = summaries_for(&state, username).await?;
+    if !principal.is_admin() {
+        for summary in &mut summaries {
+            household_summary(summary);
+        }
+    }
+    Ok(Json(summaries))
 }
 
 /// Read-only household activity feed: every request, for any signed-in user,
 /// so people can see what's already been asked for (the portal uses this to
-/// avoid duplicate requests). Summaries carry no password material and the
-/// admin note is the only free text from outside the requester.
+/// avoid duplicate requests). Non-admin summaries go through
+/// `household_summary`, and the admin note is the only free text from
+/// outside the requester.
 pub async fn feed(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<Vec<MediaRequestSummary>>, (StatusCode, String)> {
     let mut summaries = summaries_for(&state, None).await?;
     if !principal.is_admin() {
-        // Disapproval reasons are admin-to-requester text, not household
-        // reading: only the requester keeps their own note.
         for summary in &mut summaries {
+            household_summary(summary);
+            // Disapproval reasons are admin-to-requester text, not household
+            // reading: only the requester keeps their own note.
             if Some(summary.username.as_str()) != principal.username() {
                 summary.admin_note = None;
             }
@@ -238,9 +266,11 @@ pub async fn detail(
     let fresh = request_store::get_request(&conn, id)
         .map_err(internal)?
         .unwrap_or(row);
-    Ok(Json(
-        request_store::to_summary(&conn, &fresh, &torrents).map_err(internal)?,
-    ))
+    let mut summary = request_store::to_summary(&conn, &fresh, &torrents).map_err(internal)?;
+    if !principal.is_admin() {
+        household_summary(&mut summary);
+    }
+    Ok(Json(summary))
 }
 
 pub async fn cancel(
@@ -634,5 +664,79 @@ mod tests {
         assert_eq!(req.season_number, None);
         assert!(req.season_numbers.is_empty());
         assert_eq!(req.scope, "Movie");
+    }
+
+    fn summary_with_download(state: &str) -> MediaRequestSummary {
+        use breadarr_shared::dto::RequestDownload;
+        MediaRequestSummary {
+            id: 7,
+            username: "maya".into(),
+            kind: "movie".into(),
+            title: "Film".into(),
+            year: Some(2024),
+            scope: "Movie".into(),
+            season_numbers: Vec::new(),
+            note: None,
+            status: "downloading".into(),
+            admin_note: None,
+            media_item_id: Some(3),
+            created_at: "2026-12-15 09:31:00".into(),
+            decided_at: None,
+            release_raw_title: Some("Secret.Release.Title.1080p.WEB".into()),
+            release_status: Some("downloading".into()),
+            release_score: Some(97.25),
+            download: Some(RequestDownload {
+                state: state.into(),
+                progress: 0.5,
+                download_speed_bps: 2048,
+                eta_secs: Some(600),
+                size_bytes: Some(1000),
+                downloaded_bytes: Some(500),
+                seeders: Some(4),
+            }),
+            quality: None,
+        }
+    }
+
+    #[test]
+    fn household_summary_strips_release_internals_and_coarsens_state() {
+        // ARR-49: raw qBittorrent states and release internals must not
+        // reach household responses, while progress numbers survive.
+        for (raw, coarse) in [
+            ("stalledDL", "downloading"),
+            ("forcedDL", "downloading"),
+            ("pausedDL", "downloading"),
+            ("error", "failed"),
+            ("missingFiles", "failed"),
+            ("metaDL", "searching"),
+            ("connecting", "searching"),
+            ("searching", "searching"),
+            ("failed", "failed"),
+        ] {
+            let mut summary = summary_with_download(raw);
+            household_summary(&mut summary);
+            assert_eq!(
+                summary.release_raw_title, None,
+                "raw title leaked for {raw}"
+            );
+            assert_eq!(
+                summary.release_status, None,
+                "release status leaked for {raw}"
+            );
+            assert_eq!(
+                summary.release_score, None,
+                "release score leaked for {raw}"
+            );
+            let download = summary.download.expect("download survives");
+            assert_eq!(download.state, coarse, "state for {raw}");
+            assert_eq!(download.progress, 0.5);
+            assert_eq!(download.download_speed_bps, 2048);
+        }
+        // No download attached: stripping still applies and nothing panics.
+        let mut bare = summary_with_download("downloading");
+        bare.download = None;
+        household_summary(&mut bare);
+        assert_eq!(bare.release_raw_title, None);
+        assert!(bare.download.is_none());
     }
 }

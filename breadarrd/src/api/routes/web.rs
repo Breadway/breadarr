@@ -184,6 +184,80 @@ mod tests {
     }
 
     #[test]
+    fn portal_cards_hide_raw_release_and_state_detail() {
+        // ARR-49: the portal must not render the grabbed release title or
+        // score, nor echo the raw download state string. The quality
+        // strip and the status pill carry the household useful version,
+        // and non-admin API responses strip the same fields server side
+        // (pinned by the route tests in api/mod.rs). The admin console
+        // keeps its Grabbed line, so the fields stay on the DTO.
+        assert!(!PORTAL_TEMPLATE.contains("release_raw_title"));
+        assert!(!PORTAL_TEMPLATE.contains("release_score"));
+        assert!(!PORTAL_TEMPLATE.contains("Grabbed:"));
+        assert!(!PORTAL_TEMPLATE.contains("${escHtml(d.state)}"));
+        assert!(PORTAL_TEMPLATE.contains("d.state === 'failed'"));
+        assert!(PORTAL_TEMPLATE.contains("function fmtRelativeDate(s)"));
+        assert!(PORTAL_TEMPLATE.contains("${fmtRelativeDate(r.created_at)}"));
+        assert!(PORTAL_TEMPLATE.contains("title=\"${escHtml(fmtDate(r.created_at))}\""));
+        assert!(ADMIN_TEMPLATE.contains("Grabbed: ${escHtml(r.release_raw_title)}"));
+    }
+
+    #[test]
+    fn admin_switches_render_a_knob_at_every_site() {
+        // ARR-41: role and aria-checked landed with the ARR-48
+        // accessibility pass, but the .switch-knob CSS had no markup to
+        // position, so on and off differed by fill colour alone. Every
+        // switch button template must now carry the knob span, and the
+        // checked rule must move it.
+        let switches = occurrences(ADMIN_TEMPLATE, "class=\"switch ${");
+        let knobs = occurrences(ADMIN_TEMPLATE, "<span class=\"switch-knob\"");
+        assert_eq!(switches, 4, "expected the four known switch sites");
+        assert_eq!(knobs, switches, "every switch site must render a knob");
+        assert!(ADMIN_TEMPLATE.contains(".switch.checked .switch-knob"));
+        assert!(ADMIN_TEMPLATE.contains("transform: translateX(16px)"));
+        // The portal has no switches: pin that so a future portal toggle
+        // cannot copy the knobless pattern unnoticed.
+        assert!(!PORTAL_TEMPLATE.contains("class=\"switch "));
+    }
+
+    #[test]
+    fn number_shortcuts_follow_sidebar_order_and_r_refreshes() {
+        // ARR-42: the old hardcoded array put history second while the
+        // sidebar puts Add Media second, so every number key except 1
+        // opened the wrong tab. The handler now derives the order from
+        // the nav items in DOM order, and this test also pins the
+        // sidebar order itself so a markup reorder is a conscious
+        // change to both sides at once.
+        let sidebar_order = [
+            "library",
+            "add",
+            "requests",
+            "calendar",
+            "review",
+            "stuck",
+            "history",
+            "health",
+            "profiles",
+        ];
+        let mut cursor = 0usize;
+        for tab in sidebar_order {
+            let needle = format!("data-tab=\"{tab}\"");
+            let found = ADMIN_TEMPLATE[cursor..]
+                .find(&needle)
+                .unwrap_or_else(|| panic!("sidebar tab {tab} missing or out of order"));
+            cursor += found + needle.len();
+        }
+        assert!(ADMIN_TEMPLATE.contains("document.querySelectorAll('.nav-item')"));
+        assert!(ADMIN_TEMPLATE.contains("el.dataset.tab"));
+        assert!(!ADMIN_TEMPLATE.contains(
+            "const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];"
+        ));
+        // Lowercase r must work: the help modal and the Refresh button
+        // title advertise R, which readers reasonably type without Shift.
+        assert!(ADMIN_TEMPLATE.contains("e.key === 'r' || e.key === 'R'"));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",

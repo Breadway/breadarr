@@ -1204,7 +1204,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;" onclick="event.stopPropagation()">
               ${miss}
-              <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+              <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
             </div>
           </div>`;
       }).join('') || '<div class="list-row"><span class="dim">No library items match the filter.</span></div>';
@@ -1340,7 +1340,7 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm);">
                   <span class="dim">Season Monitored</span>
-                  <button class="switch ${allMon ? 'checked' : ''}" role="switch" aria-checked="${allMon}" aria-label="Season ${sNum} monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="event.stopPropagation(); toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
+                  <button class="switch ${allMon ? 'checked' : ''}" role="switch" aria-checked="${allMon}" aria-label="Season ${sNum} monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="event.stopPropagation(); toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"><span class="switch-knob" aria-hidden="true"></span></button>
                 </div>
               </summary>
               ${eps.map(ep => {
@@ -1366,7 +1366,7 @@
                       ${pill}
                       <button class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id})">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
                       ${del}
-                      <button class="switch ${ep.monitored ? 'checked' : ''}" role="switch" aria-checked="${ep.monitored}" aria-label="Monitored for S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"></button>
+                      <button class="switch ${ep.monitored ? 'checked' : ''}" role="switch" aria-checked="${ep.monitored}" aria-label="Monitored for S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
                     </div>
                   </div>`;
               }).join('')}
@@ -1401,7 +1401,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:var(--space-sm);">
                 <span class="dim">Monitored</span>
-                <button class="switch ${m.monitored ? 'checked' : ''}" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+                <button class="switch ${m.monitored ? 'checked' : ''}" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
               </div>
             </div>
           </div>
@@ -2515,10 +2515,17 @@
         return;
       }
       if (inInput) return;
-      const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];
-      if (e.key >= '1' && e.key <= '9') { switchTab(tabs[parseInt(e.key, 10) - 1]); return; }
+      // Number keys follow the sidebar order by construction (ARR-42):
+      // reading data-tab values off the nav items in DOM order keeps the
+      // keys matching the visible tab list if tabs are ever reordered.
+      const tabs = Array.from(document.querySelectorAll('.nav-item')).map(el => el.dataset.tab).filter(Boolean);
+      if (e.key >= '1' && e.key <= '9') {
+        const tab = tabs[parseInt(e.key, 10) - 1];
+        if (tab) switchTab(tab);
+        return;
+      }
       if (e.key === '?') { openHelpModal(); return; }
-      if (e.key === 'R') { refresh(); return; }
+      if (e.key === 'r' || e.key === 'R') { refresh(); return; }
       if (e.key === '/' && state.tab === 'library' && !state.detail) {
         e.preventDefault();
         document.getElementById('lib-filter-input')?.focus();
