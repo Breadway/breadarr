@@ -466,6 +466,34 @@ mod tests {
     }
 
     #[test]
+    fn admin_chrome_uses_plain_english_for_pipeline_and_health() {
+        // ARR-47: implementation details belong in logs and API
+        // responses, not in chrome the operator reads. The quality
+        // header already landed as Scoring Weights with an earlier
+        // batch; pin it here along with the remaining strings.
+        assert!(!ADMIN_TEMPLATE.contains("PUT /quality-profiles"));
+        assert!(!ADMIN_TEMPLATE.contains("(full replacement)"));
+        assert!(ADMIN_TEMPLATE.contains(": Scoring Weights <span"));
+        assert!(!ADMIN_TEMPLATE.contains("grabbed_at DESC, max 200"));
+        assert!(ADMIN_TEMPLATE.contains("Latest 200 releases"));
+        assert!(!ADMIN_TEMPLATE.contains("from media_file_probe"));
+        assert!(ADMIN_TEMPLATE.contains("Files needing attention"));
+        assert!(!ADMIN_TEMPLATE.contains("title=\"GET /health\""));
+        assert!(!ADMIN_TEMPLATE.contains("title=\"GET /health/detail\""));
+        // Never-run cycles are omitted from the pill rather than
+        // rendered as a bare trailing dash, with a plain fallback
+        // when no cycle has run at all.
+        assert!(!ADMIN_TEMPLATE.contains("\\u2013"));
+        assert!(ADMIN_TEMPLATE.contains("'cycles: not run yet'"));
+        assert!(ADMIN_TEMPLATE.contains("parts.join("));
+        // The health header pill reflects any failed cycle, not only
+        // a halted search, and admits unknown status before data loads.
+        assert!(ADMIN_TEMPLATE.contains("const anyCycleFail = cycles.some("));
+        assert!(ADMIN_TEMPLATE.contains("A cycle failed"));
+        assert!(ADMIN_TEMPLATE.contains("Status unknown"));
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_TEMPLATE.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_TEMPLATE.contains("<title>breadarr requests</title>"));
