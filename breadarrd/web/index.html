@@ -117,6 +117,18 @@
       padding: var(--space-md) var(--space-lg);
       background: var(--surface-elevated); border-bottom: 1px solid var(--border);
     }
+    .season-card summary.season-header { cursor: pointer; list-style: none; }
+    .season-card summary.season-header::-webkit-details-marker { display: none; }
+    .season-card summary.season-header::before {
+      content: "\25B8"; flex: none; color: var(--muted);
+      transition: transform 0.12s ease;
+    }
+    .season-card[open] summary.season-header::before { transform: rotate(90deg); }
+    .season-jump {
+      position: sticky; top: 8px; z-index: 5;
+      display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+      padding: var(--space-sm) var(--space-md);
+    }
 
     .switch {
       position: relative; display: inline-flex; align-items: center;
@@ -491,6 +503,10 @@
       detailId: null,
       detail: null,
       detailError: '',
+      /* Per season open/collapsed overrides for the detail page, keyed by
+         season number: completed seasons start collapsed, but a season
+         the admin opened stays open across re-renders. */
+      openSeasons: {},
       roots: null,
       addQuery: '',
       addResults: [],
@@ -1029,18 +1045,40 @@
       } else {
         const seasons = {};
         m.episodes.forEach(ep => { (seasons[ep.season_number] = seasons[ep.season_number] || []).push(ep); });
-        body = Object.keys(seasons).sort((a, b) => a - b).map(sNum => {
+        /* Newest season first: the season currently airing, with its
+           missing episodes, is the daily admin task and must not sit
+           below every completed season. Season 0 specials land last. */
+        const seasonNums = Object.keys(seasons).map(Number).sort((a, b) => b - a);
+        const seasonInfo = {};
+        seasonNums.forEach(sNum => {
+          const eps = seasons[sNum].slice().sort((a, b) => a.episode_number - b.episode_number);
+          seasons[sNum] = eps;
+          seasonInfo[sNum] = {
+            complete: eps.length > 0 && eps.every(e => e.has_file),
+            missing: eps.filter(e => e.monitored && !e.has_file).length,
+          };
+        });
+        const jumpBar = `
+          <div class="season-jump card" aria-label="Jump to season">
+            <span class="dim" style="font-weight:700;">Seasons, newest first:</span>
+            ${seasonNums.map(sNum => `<button class="btn secondary" onclick="jumpToSeason(${sNum})">S${String(sNum).padStart(2, '0')}${seasonInfo[sNum].missing ? ' (' + seasonInfo[sNum].missing + ' missing)' : ''}</button>`).join('')}
+          </div>`;
+        body = jumpBar + seasonNums.map(sNum => {
           const eps = seasons[sNum];
           const allMon = eps.every(e => e.monitored);
+          const info = seasonInfo[sNum];
+          /* Completed seasons start collapsed; an explicit admin toggle
+             (recorded in state.openSeasons) wins over that default. */
+          const isOpen = state.openSeasons[sNum] !== undefined ? state.openSeasons[sNum] : !info.complete;
           return `
-            <div class="season-card">
-              <div class="season-header">
-                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files)</span></div>
+            <details class="season-card" id="season-${sNum}" ${isOpen ? 'open' : ''} ontoggle="state.openSeasons[${sNum}]=this.open">
+              <summary class="season-header">
+                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files${info.missing ? ', ' + info.missing + ' missing' : ''})</span>${info.complete ? ' <span class="pill-badge pill-ok">Complete</span>' : ''}</div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm);">
                   <span class="dim">Season Monitored</span>
-                  <button class="switch ${allMon ? 'checked' : ''}" onclick="toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
+                  <button class="switch ${allMon ? 'checked' : ''}" onclick="event.stopPropagation(); toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
                 </div>
-              </div>
+              </summary>
               ${eps.map(ep => {
                 const pill = ep.has_file
                   ? '<span class="pill-badge pill-ok">On disk</span>'
@@ -1067,7 +1105,7 @@
                     </div>
                   </div>`;
               }).join('')}
-            </div>`;
+            </details>`;
         }).join('');
       }
 
@@ -1163,6 +1201,12 @@
     function highlightEpisode(episodeId) {
       const el = document.getElementById('episode-row-' + episodeId);
       if (!el) return false;
+      const seasonEl = el.closest('details.season-card');
+      if (seasonEl) {
+        seasonEl.open = true;
+        const sNum = Number(seasonEl.id.replace('season-', ''));
+        if (!Number.isNaN(sNum)) state.openSeasons[sNum] = true;
+      }
       el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       el.classList.remove('row-highlight');
       void el.offsetWidth;
@@ -1198,10 +1242,21 @@
         }
       }, 60);
     }
+    /* Season jump bar: open the target season (completed seasons start
+       collapsed) and scroll it into view. */
+    function jumpToSeason(sNum) {
+      state.openSeasons[sNum] = true;
+      const el = document.getElementById('season-' + sNum);
+      if (!el) return;
+      el.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     function nextMissing() {
       const eps = state.detail ? state.detail.episodes : [];
+      /* Newest season first, matching the detail ordering: the first
+         missing episode of the airing season is the one to act on. */
       const missing = eps.filter(e => e.monitored && !e.has_file)
-        .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
+        .sort((a, b) => b.season_number - a.season_number || a.episode_number - b.episode_number);
       if (!missing.length) { setStatus('no missing monitored episodes'); return; }
       const ep = missing[0];
       if (highlightEpisode(ep.id)) {

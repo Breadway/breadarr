@@ -134,6 +134,25 @@ mod tests {
     }
 
     #[test]
+    fn series_detail_orders_seasons_newest_first_with_jump_bar() {
+        // Newest season renders first and episodes stay in airing order.
+        assert!(ADMIN_TEMPLATE.contains("map(Number).sort((a, b) => b - a)"));
+        assert!(ADMIN_TEMPLATE.contains("a.episode_number - b.episode_number"));
+        // The jump bar is pinned at the top of the detail body and each
+        // chip can open a collapsed season before scrolling to it.
+        assert!(ADMIN_TEMPLATE.contains("class=\"season-jump card\""));
+        assert!(ADMIN_TEMPLATE.contains("function jumpToSeason(sNum)"));
+        assert!(ADMIN_TEMPLATE.contains("el.open = true"));
+        // Completed seasons collapse by default via native details, with
+        // an explicit admin choice recorded across re-renders.
+        assert!(ADMIN_TEMPLATE.contains("<details class=\"season-card\""));
+        assert!(ADMIN_TEMPLATE.contains("!info.complete"));
+        assert!(ADMIN_TEMPLATE.contains("ontoggle=\"state.openSeasons["));
+        // Next Missing follows the same newest-first order.
+        assert!(ADMIN_TEMPLATE.contains("b.season_number - a.season_number"));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
