@@ -25,6 +25,34 @@ struct SearchItem {
     aliases: Vec<String>,
     #[serde(default)]
     translations: std::collections::HashMap<String, String>,
+    /// Search result artwork fields (TVDB API v4 `SearchResult`): a
+    /// ready to render poster URL under any of these names depending on
+    /// how the record was indexed.
+    #[serde(default)]
+    image_url: Option<String>,
+    #[serde(default)]
+    thumbnail: Option<String>,
+    #[serde(default)]
+    posters: Vec<String>,
+    #[serde(default)]
+    overview: Option<String>,
+    #[serde(default)]
+    overviews: std::collections::HashMap<String, String>,
+}
+
+/// First usable artwork URL in provider preference order. Only absolute
+/// https URLs pass: a catalog response must never smuggle a script or
+/// data URL into an `<img src>`.
+fn clean_poster_url(candidates: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    candidates
+        .into_iter()
+        .flatten()
+        .map(|u| u.trim().to_string())
+        .find(|u| u.starts_with("https://"))
+}
+
+fn clean_overview(overview: Option<String>) -> Option<String> {
+    overview.filter(|o| !o.trim().is_empty())
 }
 
 impl SearchItem {
@@ -40,11 +68,25 @@ impl SearchItem {
         if name != original && !aliases.contains(&original) {
             aliases.push(original);
         }
+        let poster_url = clean_poster_url([
+            self.image_url,
+            self.posters.into_iter().next(),
+            self.thumbnail,
+        ]);
+        let overview = clean_overview(
+            self.overviews
+                .get("eng")
+                .filter(|o| !o.trim().is_empty())
+                .cloned()
+                .or(self.overview),
+        );
         Some(SeriesSearchResult {
             external_id: self.tvdb_id?,
             name,
             year: self.year.and_then(|y| y.parse().ok()),
             aliases,
+            poster_url,
+            overview,
         })
     }
 }
@@ -267,6 +309,55 @@ mod tests {
         assert_eq!(result.name, "One Punch Man");
         assert!(result.aliases.contains(&"ワンパンマン".to_string()));
         assert!(result.aliases.contains(&"One-Punch Man".to_string()));
+    }
+
+    #[test]
+    fn carries_poster_and_english_overview_when_present() {
+        let item: SearchItem = serde_json::from_value(serde_json::json!({
+            "tvdb_id": "78804", "name": "Doctor Who", "year": "2005",
+            "image_url": "https://artworks.thetvdb.com/banners/poster.jpg",
+            "posters": ["https://artworks.thetvdb.com/banners/other.jpg"],
+            "overviews": {"eng": "A traveller in time and space."},
+            "overview": "Original language synopsis."
+        }))
+        .unwrap();
+        let result = item.into_result().unwrap();
+        assert_eq!(
+            result.poster_url.as_deref(),
+            Some("https://artworks.thetvdb.com/banners/poster.jpg")
+        );
+        assert_eq!(result.overview.as_deref(), Some("A traveller in time and space."));
+    }
+
+    #[test]
+    fn falls_back_to_posters_list_and_plain_overview() {
+        let item: SearchItem = serde_json::from_value(serde_json::json!({
+            "tvdb_id": "1", "name": "Show",
+            "posters": ["https://artworks.thetvdb.com/banners/p.jpg"],
+            "overviews": {"eng": "  "},
+            "overview": "Plain synopsis."
+        }))
+        .unwrap();
+        let result = item.into_result().unwrap();
+        assert_eq!(
+            result.poster_url.as_deref(),
+            Some("https://artworks.thetvdb.com/banners/p.jpg")
+        );
+        assert_eq!(result.overview.as_deref(), Some("Plain synopsis."));
+    }
+
+    #[test]
+    fn unsafe_or_blank_artwork_becomes_none() {
+        let item: SearchItem = serde_json::from_value(serde_json::json!({
+            "tvdb_id": "1", "name": "Show",
+            "image_url": "javascript:alert(1)",
+            "thumbnail": " ",
+            "overview": ""
+        }))
+        .unwrap();
+        let result = item.into_result().unwrap();
+        assert_eq!(result.poster_url, None);
+        assert_eq!(result.overview, None);
     }
 
     #[test]

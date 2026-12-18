@@ -118,6 +118,22 @@ mod tests {
     }
 
     #[test]
+    fn catalog_cards_render_posters_and_the_portal_hides_raw_ids() {
+        // Both catalog views render provider artwork when the DTO carries
+        // it, with a letter tile when it does not.
+        assert!(PORTAL_TEMPLATE.contains("item.poster_url"));
+        assert!(PORTAL_TEMPLATE.contains("item.overview"));
+        assert!(ADMIN_TEMPLATE.contains("r.poster_url"));
+        assert!(ADMIN_TEMPLATE.contains("r.overview"));
+        assert!(SHARED_CSS.contains(".catalog-poster"));
+        // Household users never see the raw catalog id or provider name on
+        // a Discover card; the admin Add view keeps its ID line.
+        assert!(!PORTAL_TEMPLATE.contains("#${escHtml(item.external_id)}"));
+        assert!(!PORTAL_TEMPLATE.contains("${isTv ? 'TVDB' : 'TMDB'} catalog"));
+        assert!(ADMIN_TEMPLATE.contains("ID #${escHtml(r.external_id)}"));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",

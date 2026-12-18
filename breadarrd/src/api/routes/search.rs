@@ -38,6 +38,8 @@ pub async fn search(
                     external_id: r.external_id,
                     title: r.title,
                     year: r.year.map(|y| y as i64),
+                    poster_url: r.poster_url,
+                    overview: r.overview,
                 })
                 .collect();
             Ok(Json(results))
@@ -58,6 +60,8 @@ pub async fn search(
                     external_id: r.external_id,
                     title: r.name,
                     year: r.year.map(|y| y as i64),
+                    poster_url: r.poster_url,
+                    overview: r.overview,
                 })
                 .collect();
             Ok(Json(results))

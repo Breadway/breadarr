@@ -97,6 +97,12 @@ pub struct SearchResult {
     pub external_id: String,
     pub title: String,
     pub year: Option<i64>,
+    /// Poster artwork URL for catalog browsing. Defaults to `None` on
+    /// decode so an older daemon response without the field still parses.
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -404,6 +410,13 @@ pub struct PortalCatalogResult {
     pub external_id: String,
     pub title: String,
     pub year: Option<i64>,
+    /// Poster artwork URL so household users can recognize a title by eye
+    /// instead of by catalog number. The portal renders the artwork and
+    /// never the `external_id` it arrived with.
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
     pub in_library: bool,
     pub request_status: Option<String>,
 }

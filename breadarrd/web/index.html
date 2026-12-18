@@ -1296,12 +1296,18 @@
       const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
       const rows = results.map((r, idx) => {
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
+        const poster = r.poster_url
+          ? `<img class="catalog-poster catalog-poster-sm" src="${escHtml(r.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+          : `<div class="catalog-poster catalog-poster-sm catalog-poster-empty" aria-hidden="true">${escHtml((r.title || '?').slice(0, 1))}</div>`;
+        const overview = r.overview ? `<div class="dim catalog-overview" style="-webkit-line-clamp:2;">${escHtml(r.overview)}</div>` : '';
         return `
           <div class="list-row">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              ${poster}
               <span class="pill-badge ${r.kind === 'series' ? 'pill-tv' : 'pill-movie'}">${r.kind === 'series' ? 'TV (TVDB)' : 'Movie (TMDB)'}</span>
               <div style="min-width:0;">
                 <div style="font-weight:700;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></div>
+                ${overview}
                 <div class="dim mono">ID #${escHtml(r.external_id)} \u2192 ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>
               </div>
             </div>
