@@ -941,6 +941,8 @@ impl App {
                     year: result.year,
                     aliases: Vec::new(),
                     root_folder: item_root_folder(&roots.series, &result.title, result.year),
+                    poster_url: result.poster_url.clone(),
+                    overview: result.overview.clone(),
                 };
                 self.client.add_series(&req).await.map(|r| r.media_item_id)
             }
@@ -950,6 +952,8 @@ impl App {
                     title: result.title.clone(),
                     year: result.year,
                     root_folder: item_root_folder(&roots.movies, &result.title, result.year),
+                    poster_url: result.poster_url.clone(),
+                    overview: result.overview.clone(),
                 };
                 self.client.add_movie(&req).await.map(|r| r.media_item_id)
             }

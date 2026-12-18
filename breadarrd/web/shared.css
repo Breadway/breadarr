@@ -43,31 +43,30 @@
   unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
-/* Bread tokens: fixed BOS dark base (#0c0c0c/#1a1a1a/#e8e8e8) with
-   wallpaper derived accents and computed ink tokens. --jellyfin-purple
-   only paints portal badges but is defined once here. */
+/* The redesigned dark palette. The admin can still preview other accents.
+   The system UI stack supplies the weights used in the approved design. */
 :root {
   color-scheme: dark;
-  --bg: #0c0c0c; --fg: #e8e8e8; --surface: #1a1a1a; --overlay: #d8d8d8;
+  --bg: #101012; --fg: #f2f1ec; --surface: #151518; --overlay: #d8d8d8;
   --red: #b98749; --green: #cd9450; --yellow: #e3a85c;
   --blue: #eab672; --pink: #f6c477; --teal: #eabe82;
   --accent: var(--blue);
-  --on-bg: #f5f5f5; --on-surface: #f5f5f5; --on-accent: #11111b;
-  --status-ok: #63b780; --status-warn: #e3bd55;
-  --status-err: #e01b24; --status-err-hover: #c01c28;
-  --tag-tv: #6f9fe2; --tag-movie: #c48fe8;
+  --on-bg: var(--fg); --on-surface: var(--fg); --on-accent: #241503;
+  --status-ok: #52c48a; --status-warn: #f2b23e;
+  --status-err: #f2645f; --status-err-hover: #da514d;
+  --tag-tv: #6ea8fe; --tag-movie: #b18cff;
   --jellyfin-purple: #aa5cc3;
-  --surface-elevated: #222222; --surface-sunk: #121212;
-  --border: rgba(216, 216, 216, 0.11);
-  --border-strong: rgba(216, 216, 216, 0.20);
-  --muted: rgba(232, 232, 232, 0.62);
-  --faint: rgba(232, 232, 232, 0.38);
+  --surface-elevated: #1a1a1e; --surface-sunk: #0d0d0f;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --muted: #a7a5a0;
+  --faint: #8a8883;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-  --font-family: 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-size-base: 14px; --font-size-secondary: 12px;
   --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 20px;
-  --radius-primary: 8px; --radius-secondary: 6px;
+  --radius-primary: 16px; --radius-secondary: 10px;
   --radius-tertiary: 4px; --radius-pill: 999px;
 }
 
@@ -92,22 +91,22 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  background-color: var(--surface); color: var(--on-surface);
-  border: 1px solid var(--border); border-radius: var(--radius-primary);
-  padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
+  background-color: var(--surface-elevated); color: var(--on-surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
+  padding: var(--space-sm) var(--space-lg); font-size: 13px; font-weight: 600;
   cursor: pointer; white-space: nowrap; text-decoration: none;
   transition: background-color 0.12s ease, filter 0.12s ease;
 }
 .btn:hover { background-color: rgba(245,245,245,0.12); }
-.btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
-.btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.btn.secondary { padding: 5px 11px; font-size: var(--font-size-secondary); }
+.btn.suggested-action { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, white), var(--accent)); color: var(--on-accent); border-color: transparent; font-weight: 700; }
 .btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
-.btn.destructive-action { background-color: var(--status-err); color: #fff; border-color: transparent; font-weight: 700; }
-.btn.destructive-action:hover { background-color: var(--status-err-hover); }
+.btn.destructive-action { background-color: transparent; color: #ffa49e; border-color: color-mix(in srgb, var(--status-err) 45%, transparent); font-weight: 700; }
+.btn.destructive-action:hover { background-color: color-mix(in srgb, var(--status-err) 15%, transparent); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .input {
-  background-color: var(--surface); color: var(--on-surface);
+  background-color: var(--surface-sunk); color: var(--on-surface);
   border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
   padding: var(--space-sm) var(--space-md); font-size: var(--font-size-base);
   outline: none; transition: border-color 0.12s ease;
@@ -123,6 +122,32 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 }
 .chip:hover { background-color: rgba(245,245,245,0.10); }
 .chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+
+.brand-mark {
+  width: 32px; height: 32px; border-radius: var(--radius-secondary);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 76%, white), var(--accent));
+  color: var(--on-accent); display: grid; place-items: center; font-weight: 850; flex: none;
+}
+
+/* The visible knob travels 16px without shrinking the hit area. */
+.switch {
+  position: relative; display: inline-flex; align-items: center;
+  width: 38px; height: 22px; border-radius: var(--radius-pill);
+  background: rgba(255,255,255,0.2); border: none; padding: 3px;
+  cursor: pointer; flex-shrink: 0;
+}
+.switch::after { content: ""; position: absolute; inset: -7px -3px; }
+.switch.checked { background: var(--accent); }
+.switch:disabled { opacity: .55; cursor: wait; }
+.switch-knob { width: 16px; height: 16px; border-radius: 50%; background: var(--fg); transition: transform 0.15s ease; }
+.switch.checked .switch-knob { transform: translateX(16px); background: var(--on-accent); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list-row.clickable:focus-visible { outline-offset: -2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 .pill-badge {
   display: inline-flex; align-items: center; gap: 5px;
@@ -160,18 +185,28 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 button.stat-card { font: inherit; text-align: left; cursor: pointer; width: 100%; color: var(--on-surface); }
 .stat-card.active { border-color: var(--accent); }
 
-/* Catalog artwork: poster thumbnails sit beside the title so a result
-   is recognizable at a glance. Both pages share these rules. */
+/* Artwork and fallback share one box so image failures do not move content. */
 .catalog-poster {
-  width: 64px; aspect-ratio: 2 / 3; object-fit: cover; flex: none;
+  position: relative; display: flex; align-items: end; width: 100%; min-width: 0;
+  aspect-ratio: 2 / 3; flex: none; overflow: hidden; padding: 10px;
   border-radius: var(--radius-secondary); border: 1px solid var(--border);
-  background-color: var(--surface-sunk);
+  background: radial-gradient(ellipse at top left, #ffffff38, transparent 65%), linear-gradient(155deg, var(--poster-color), #101014);
+  color: #fff; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere;
 }
-.catalog-poster-sm { width: 44px; }
-.catalog-poster-empty {
-  display: flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: 700; color: var(--muted);
+.catalog-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.catalog-poster span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.catalog-poster-sm { width: 44px; padding: 5px; justify-content: center; align-items: center; }
+.catalog-poster-lg { width: clamp(72px, 14vw, 118px); }
+.catalog-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: var(--space-lg);
 }
+.catalog-grid > :only-child:not(.catalog-card) { grid-column: 1 / -1; }
+.catalog-card { display: flex; flex-direction: column; gap: 10px; padding: 10px; min-width: 0; }
+.catalog-card h2 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+.catalog-path { overflow-wrap: anywhere; }
+.catalog-card-footer { margin-top: auto; padding-top: 4px; }
+.catalog-card-footer > .btn { width: 100%; white-space: normal; }
 .catalog-overview {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
   overflow: hidden;
@@ -192,9 +227,15 @@ button.stat-card { font: inherit; text-align: left; cursor: pointer; width: 100%
   padding: var(--space-xl); z-index: 100;
 }
 .modal-backdrop.open { display: flex; }
+.modal {
+  background: var(--surface-elevated); color: var(--on-surface);
+  border: 1px solid var(--border-strong); border-radius: 18px;
+  max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0,0,0,.65);
+}
 .modal-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
+  gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
 }
 .modal-body { padding: var(--space-lg); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); }
 

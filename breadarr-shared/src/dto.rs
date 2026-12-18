@@ -9,6 +9,15 @@ pub struct MediaItemSummary {
     pub monitored: bool,
     pub episode_count: i64,
     pub missing_count: i64,
+    /// Monitored episodes only, excluding specials unless enabled.
+    /// None when decoding a response from an older daemon.
+    #[serde(default)]
+    pub monitored_episode_count: Option<i64>,
+    /// Movies have file rows, not episode rows.
+    #[serde(default)]
+    pub movie_has_file: Option<bool>,
+    #[serde(default)]
+    pub poster_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,6 +40,12 @@ pub struct MediaItemDetail {
     pub monitored: bool,
     pub root_folder: String,
     pub episodes: Vec<EpisodeSummary>,
+    #[serde(default)]
+    pub movie_has_file: Option<bool>,
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +127,10 @@ pub struct AddSeriesRequest {
     pub year: Option<i64>,
     pub aliases: Vec<String>,
     pub root_folder: String,
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,6 +144,10 @@ pub struct AddMovieRequest {
     pub title: String,
     pub year: Option<i64>,
     pub root_folder: String,
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -323,6 +346,9 @@ pub struct PortalUser {
     pub username: String,
     pub is_admin: bool,
     pub jellyfin_user_id: Option<String>,
+    /// Optional browser-facing Jellyfin launch URL, separate from the daemon connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -347,6 +373,8 @@ pub struct MediaRequestSummary {
     pub kind: String,
     pub title: String,
     pub year: Option<i64>,
+    #[serde(default)]
+    pub poster_url: Option<String>,
     pub scope: String,
     /// Every season this request covers, for a series request. Empty for a
     /// movie or an explicit all seasons request.
@@ -409,6 +437,10 @@ pub struct CreateMediaRequest {
     pub external_id: String,
     pub title: String,
     pub year: Option<i64>,
+    #[serde(default)]
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
     pub scope: String,
     /// `None` for a movie or an all-seasons request. Kept for single
     /// season requests from older clients.

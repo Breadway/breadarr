@@ -33,6 +33,8 @@ pub struct MediaRequestRow {
     pub external_id: String,
     pub title: String,
     pub year: Option<i64>,
+    pub poster_url: Option<String>,
+    pub overview: Option<String>,
     pub scope: String,
     pub season_number: Option<i64>,
     pub season_numbers: Vec<i64>,
@@ -128,12 +130,14 @@ fn row_from_query(row: &rusqlite::Row<'_>) -> rusqlite::Result<MediaRequestRow> 
         admin_note: row.get(12)?,
         created_at: row.get(13)?,
         decided_at: row.get(14)?,
+        poster_url: row.get(16)?,
+        overview: row.get(17)?,
     })
 }
 
 const REQUEST_COLUMNS: &str = "id, username, kind, external_id, title, year,
     scope, season_number, note, status, media_item_id, release_id, admin_note,
-    created_at, decided_at, season_numbers";
+    created_at, decided_at, season_numbers, poster_url, overview";
 
 /// Inserts a request unless it would duplicate something already owned or
 /// already being worked on. The duplicate check is deliberately global
@@ -215,8 +219,8 @@ pub fn create_request(
     conn.execute(
         "INSERT INTO media_request
             (username, jellyfin_user_id, kind, external_id, title, year, scope,
-             season_number, season_numbers, note, status, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11, ?11)",
+             season_number, season_numbers, note, status, created_at, updated_at, poster_url, overview)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11, ?11, ?12, ?13)",
         params![
             username,
             jellyfin_user_id,
@@ -229,6 +233,8 @@ pub fn create_request(
             format_season_numbers(&season_numbers),
             req.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
             timestamp,
+            crate::metadata::web_poster_url(req.poster_url.as_deref()),
+            crate::metadata::web_overview(req.overview.as_deref()),
         ],
     )?;
     Ok(CreateRequestOutcome::Created(conn.last_insert_rowid()))
@@ -694,6 +700,7 @@ pub fn to_summary(
         kind: row.kind.clone(),
         title: row.title.clone(),
         year: row.year,
+        poster_url: row.poster_url.clone(),
         scope: row.scope.clone(),
         season_numbers: if row.kind == "series" {
             row.season_numbers.clone()
@@ -731,6 +738,8 @@ mod tests {
             external_id: external_id.into(),
             title: title.into(),
             year: Some(2020),
+            poster_url: None,
+            overview: None,
             scope: "All".into(),
             season_number: None,
             season_numbers: Vec::new(),
@@ -768,6 +777,35 @@ mod tests {
 
         let all = list_requests(&conn, None).unwrap();
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn request_artwork_survives_reload_and_uses_only_catalog_paths() {
+        let conn = conn();
+        let mut film = request("movie", "345", "Film");
+        film.poster_url = Some("https://image.tmdb.org/t/p/w342/film.jpg?unused=1".into());
+        film.overview = Some(" A film synopsis. ".into());
+        let outcome = create_request(&conn, "viewer", None, &film).unwrap();
+        let CreateRequestOutcome::Created(id) = outcome else {
+            panic!("request was not created")
+        };
+        let row = get_request(&conn, id).unwrap().unwrap();
+        assert_eq!(
+            row.poster_url.as_deref(),
+            Some("https://image.tmdb.org/t/p/w342/film.jpg")
+        );
+        assert_eq!(row.overview.as_deref(), Some("A film synopsis."));
+        film.external_id = "346".into();
+        film.poster_url = Some("https://example.org/t/p/w342/film.jpg".into());
+        let outcome = create_request(&conn, "viewer", None, &film).unwrap();
+        let CreateRequestOutcome::Created(id) = outcome else {
+            panic!("request was not created")
+        };
+        assert!(get_request(&conn, id)
+            .unwrap()
+            .unwrap()
+            .poster_url
+            .is_none());
     }
 
     #[test]

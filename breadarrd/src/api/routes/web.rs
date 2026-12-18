@@ -108,6 +108,8 @@ mod tests {
             assert_eq!(occurrences(&page, "function fmtBytes("), 1);
             assert_eq!(occurrences(&page, "function escHtml("), 1);
             assert_eq!(occurrences(&page, "function applyPalette("), 1);
+            assert_eq!(occurrences(&page, "function fmtRelativeDate("), 1);
+            assert_eq!(occurrences(&page, "function trapDialogTab("), 1);
             // The drifted portal formatter now ships the admin version
             // that drops the nanosecond fraction from timestamps.
             assert!(page.contains(".replace(/\\.\\d+/, '')"));
@@ -118,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_cards_render_posters_and_the_portal_hides_raw_ids() {
+    fn catalog_grids_render_posters_without_raw_ids() {
         // Both catalog views render provider artwork when the DTO carries
         // it, with a letter tile when it does not.
         assert!(PORTAL_TEMPLATE.contains("item.poster_url"));
@@ -126,11 +128,12 @@ mod tests {
         assert!(ADMIN_TEMPLATE.contains("r.poster_url"));
         assert!(ADMIN_TEMPLATE.contains("r.overview"));
         assert!(SHARED_CSS.contains(".catalog-poster"));
-        // Household users never see the raw catalog id or provider name on
-        // a Discover card; the admin Add view keeps its ID line.
+        assert!(PORTAL_TEMPLATE.contains("catalog-grid"));
+        assert!(ADMIN_TEMPLATE.contains("catalog-grid"));
+        assert!(SHARED_JS.contains("referrerpolicy=\"no-referrer\""));
         assert!(!PORTAL_TEMPLATE.contains("#${escHtml(item.external_id)}"));
         assert!(!PORTAL_TEMPLATE.contains("${isTv ? 'TVDB' : 'TMDB'} catalog"));
-        assert!(ADMIN_TEMPLATE.contains("ID #${escHtml(r.external_id)}"));
+        assert!(!ADMIN_TEMPLATE.contains("ID #${escHtml(r.external_id)}"));
     }
 
     #[test]
@@ -196,7 +199,7 @@ mod tests {
         assert!(!PORTAL_TEMPLATE.contains("Grabbed:"));
         assert!(!PORTAL_TEMPLATE.contains("${escHtml(d.state)}"));
         assert!(PORTAL_TEMPLATE.contains("d.state === 'failed'"));
-        assert!(PORTAL_TEMPLATE.contains("function fmtRelativeDate(s)"));
+        assert!(SHARED_JS.contains("function fmtRelativeDate(s,"));
         assert!(PORTAL_TEMPLATE.contains("${fmtRelativeDate(r.created_at)}"));
         assert!(PORTAL_TEMPLATE.contains("title=\"${escHtml(fmtDate(r.created_at))}\""));
         assert!(ADMIN_TEMPLATE.contains("Grabbed: ${escHtml(r.release_raw_title)}"));
@@ -213,8 +216,8 @@ mod tests {
         let knobs = occurrences(ADMIN_TEMPLATE, "<span class=\"switch-knob\"");
         assert_eq!(switches, 4, "expected the four known switch sites");
         assert_eq!(knobs, switches, "every switch site must render a knob");
-        assert!(ADMIN_TEMPLATE.contains(".switch.checked .switch-knob"));
-        assert!(ADMIN_TEMPLATE.contains("transform: translateX(16px)"));
+        assert!(SHARED_CSS.contains(".switch.checked .switch-knob"));
+        assert!(SHARED_CSS.contains("transform: translateX(16px)"));
         // The portal has no switches: pin that so a future portal toggle
         // cannot copy the knobless pattern unnoticed.
         assert!(!PORTAL_TEMPLATE.contains("class=\"switch "));
@@ -365,7 +368,6 @@ mod tests {
         // in both pages.
         for html in [ADMIN_TEMPLATE, PORTAL_TEMPLATE] {
             for needle in [
-                ":focus-visible",
                 "role=\"dialog\"",
                 "aria-live=\"polite\"",
                 "role=\"tablist\"",
@@ -375,11 +377,12 @@ mod tests {
                 assert!(html.contains(needle), "web UI is missing: {needle}");
             }
         }
+        assert!(SHARED_CSS.contains(":focus-visible"));
         for needle in [
             "role=\"switch\"",
             "aria-checked=",
             "tabindex=\"0\"",
-            "data-open-detail",
+            "<button class=\"library-open\"",
             "data-open-profile",
             "for=\"auth-token-input\"",
             "nav-tab-",
@@ -423,8 +426,8 @@ mod tests {
     fn health_flagged_and_duplicate_rows_are_keyboard_reachable() {
         // ARR-48 follow-up: health flagged file rows and duplicate group
         // rows open episodes on click, so they carry the same focusable
-        // row semantics as library, calendar, and stuck rows and route
-        // through the data-open-episode keyboard handler.
+        // row semantics as library and calendar rows and route through
+        // the data-open-episode keyboard handler.
         assert!(ADMIN_TEMPLATE.contains(
             "data-open-episode=\"${f.media_item_id}\" data-open-episode-id=\"${f.episode_id == null ? '' : f.episode_id}\""
         ));
@@ -444,10 +447,14 @@ mod tests {
         assert!(!PORTAL_TEMPLATE.contains("themeSwatches"));
         assert!(!PORTAL_TEMPLATE.contains("bread-theme accent:"));
         assert_eq!(occurrences(ADMIN_TEMPLATE, "data-palette="), 4);
-        // Portal phones: brand plus actions on row one, nav on row two.
+        // Portal phones: brand and account controls above the content and
+        // one shared tablist that moves to the bottom edge.
         assert!(PORTAL_TEMPLATE.contains(".portal-header-left { display: contents; }"));
-        assert!(PORTAL_TEMPLATE.contains(".portal-brand-sub { display: none; }"));
+        assert!(PORTAL_TEMPLATE.contains("position: fixed; z-index: 25; inset: auto 0 0;"));
         assert!(PORTAL_TEMPLATE.contains(".portal-user-pill"));
+        let login = PORTAL_TEMPLATE.split("function renderLogin()").nth(1).unwrap()
+            .split("const portalStatuses").next().unwrap();
+        assert!(!login.contains("href=\"/admin\""));
         // Admin phones: secondary topbar controls and the daemon pill
         // collapse instead of wrapping to another button row.
         assert!(ADMIN_TEMPLATE.contains(".topbar-secondary-extra, .theme-toggle { display: none; }"));
@@ -491,6 +498,42 @@ mod tests {
         assert!(ADMIN_TEMPLATE.contains("const anyCycleFail = cycles.some("));
         assert!(ADMIN_TEMPLATE.contains("A cycle failed"));
         assert!(ADMIN_TEMPLATE.contains("Status unknown"));
+    }
+
+    #[test]
+    fn history_downloading_filter_includes_grabbed_releases() {
+        assert!(ADMIN_TEMPLATE.contains("function historyMatchesFilter(release, filter)"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "if (filter === 'downloading') return release.status === 'grabbed' || release.status === 'downloading';"
+        ));
+        assert!(ADMIN_TEMPLATE.contains("return status === 'grabbed' ? 'Downloading' : status;"));
+        assert!(ADMIN_TEMPLATE.contains("data-history-filter=\"${key}\""));
+    }
+
+    #[test]
+    fn stuck_picker_rows_have_separate_actions_and_focus_return() {
+        assert!(!ADMIN_TEMPLATE.contains("class=\"card list-row clickable stuck-item\""));
+        assert!(ADMIN_TEMPLATE.contains("<article class=\"card list-row stuck-item\">"));
+        assert!(ADMIN_TEMPLATE.contains("stuck-pick-stalled-"));
+        assert!(ADMIN_TEMPLATE.contains("stuck-pick-maxed-"));
+        assert!(ADMIN_TEMPLATE.contains("aria-label=\"Pick a release for "));
+        assert!(ADMIN_TEMPLATE.contains("aria-label=\"Open details for "));
+        assert!(ADMIN_TEMPLATE.contains("state.candidatesReturnFocusId = openerId"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "return target && !target.disabled ? target : document.querySelector('.nav-item.active');"
+        ));
+        assert!(ADMIN_TEMPLATE.contains("openEpisodePicker(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id}, this.id)"));
+        assert!(SHARED_JS.contains("target = typeof fallbackFocus === 'function' ? fallbackFocus() : fallbackFocus;"));
+    }
+
+    #[test]
+    fn candidate_picker_explains_recommendation_without_auto_claim() {
+        assert!(ADMIN_TEMPLATE.contains("const recommendedIdx = accepted.length ? accepted[0][0] : null;"));
+        assert!(ADMIN_TEMPLATE.contains("candidate-recommended\">Recommended pick</span>"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "Highest score among accepted releases. Automatic searches may choose a different release."
+        ));
+        assert!(!ADMIN_TEMPLATE.contains("Auto-grab choice"));
     }
 
     #[test]

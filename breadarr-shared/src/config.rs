@@ -36,6 +36,10 @@ pub struct Config {
 pub struct WebConfig {
     #[serde(default = "default_web_enabled")]
     pub enabled: bool,
+    /// Optional user-facing Jellyfin URL for the portal's Watch button.
+    /// Never infer it from the daemon's private Jellyfin connection.
+    #[serde(default)]
+    pub jellyfin_watch_url: Option<String>,
     /// Jellyfin usernames (matched case-insensitively) treated as breadarr
     /// admins in addition to anyone Jellyfin itself reports as an
     /// administrator. Empty means "only Jellyfin admins can approve".
@@ -58,6 +62,7 @@ impl Default for WebConfig {
     fn default() -> Self {
         Self {
             enabled: default_web_enabled(),
+            jellyfin_watch_url: None,
             admin_users: Vec::new(),
             session_ttl_hours: default_session_ttl_hours(),
             secure_cookies: false,

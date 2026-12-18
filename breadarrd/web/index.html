@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0c0c0c" />
+  <meta name="theme-color" content="#101012" />
   <title>breadarr admin</title>
   <style>
     /*__BREADARR_SHARED_CSS__*/
@@ -11,8 +11,8 @@
        from web/shared.css (spliced in by the daemon). */
 
     .app-shell {
-      display: grid; grid-template-columns: 236px 1fr;
-      grid-template-rows: 58px 1fr 38px;
+      display: grid; grid-template-columns: 228px minmax(0, 1fr);
+      grid-template-rows: 58px minmax(0, 1fr) 32px;
       grid-template-areas: "sidebar topbar" "sidebar main" "sidebar statusbar";
       height: 100vh; overflow: hidden;
     }
@@ -22,12 +22,7 @@
       padding: var(--space-lg) var(--space-md); gap: var(--space-lg); overflow-y: auto;
     }
     .brand { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-xs) var(--space-sm); }
-    .brand-mark {
-      width: 34px; height: 34px; border-radius: var(--radius-primary);
-      background: var(--accent); color: var(--on-accent);
-      display: grid; place-items: center; font-weight: 700; font-size: 16px; flex-shrink: 0;
-    }
-    .brand-title { font-size: 17px; font-weight: 700; }
+    .brand-title { font-size: 17px; font-weight: 850; letter-spacing: -.02em; }
     .brand-sub { font-size: var(--font-size-secondary); color: var(--muted); margin-top: -2px; }
     .nav-section-header {
       padding: var(--space-sm) var(--space-md) var(--space-xs);
@@ -39,10 +34,10 @@
       display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
       width: 100%; padding: var(--space-sm) var(--space-md); border: none;
       border-radius: var(--radius-secondary); background: transparent;
-      color: var(--on-surface); cursor: pointer; text-align: left;
+      color: var(--muted); cursor: pointer; text-align: left; font-size: 13px; font-weight: 650;
     }
     .nav-item:hover { background-color: rgba(245,245,245,0.08); }
-    .nav-item.active { background-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+    .nav-item.active { background-color: var(--accent-soft); color: var(--accent); font-weight: 700; }
     .nav-item-left { display: flex; align-items: center; gap: var(--space-sm); }
     .nav-icon { width: 16px; height: 16px; opacity: 0.85; flex-shrink: 0; }
     .nav-badge {
@@ -51,7 +46,7 @@
       background: rgba(245,245,245,0.12); color: var(--on-surface);
     }
     .nav-badge.warn { background: color-mix(in srgb, var(--status-warn) 22%, transparent); color: var(--status-warn); }
-    .nav-item.active .nav-badge { background: color-mix(in srgb, var(--on-accent) 18%, transparent); color: var(--on-accent); }
+    .nav-item.active .nav-badge { background: var(--accent-soft); color: var(--accent); }
     .sidebar-footer {
       margin-top: auto; display: flex; flex-direction: column; gap: var(--space-sm);
       padding-top: var(--space-md); border-top: 1px solid var(--border);
@@ -69,7 +64,7 @@
       padding: 0 var(--space-xl); gap: var(--space-md);
     }
     .topbar-left { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
-    .page-title { font-size: 19px; font-weight: 700; margin: 0; }
+    .page-title { font-size: 17px; font-weight: 800; letter-spacing: -.015em; margin: 0; }
     .topbar-right { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
 
 
@@ -130,28 +125,12 @@
       padding: var(--space-sm) var(--space-md);
     }
 
-    .switch {
-      position: relative; display: inline-flex; align-items: center;
-      width: 38px; height: 22px; border-radius: var(--radius-pill);
-      background-color: rgba(216,216,216,0.28); border: none; padding: 2px;
-      cursor: pointer; flex-shrink: 0;
-    }
-    /* Expands the touch target to ~34px without changing the visible pill. */
-    .switch::after { content: ""; position: absolute; inset: -6px -2px; }
-    .switch.checked { background-color: var(--accent); }
-    .switch-knob { width: 18px; height: 18px; border-radius: var(--radius-pill); background-color: var(--on-surface); transition: transform 0.15s ease; }
-    .switch.checked .switch-knob { transform: translateX(16px); background-color: var(--on-accent); }
 
     /* Hidden on desktop; shown by the <=900px rules so phone users can still
        reach the theme switcher and the API-token dialog (the sidebar footer
        is hidden there). */
     .mobile-only { display: none; }
-    .modal {
-      background: var(--surface); color: var(--on-surface);
-      border: 1px solid var(--border-strong); border-radius: var(--radius-primary);
-      width: min(860px, 100%); max-height: 85vh; display: flex; flex-direction: column;
-      overflow: hidden; box-shadow: 0 20px 56px rgba(0,0,0,0.65);
-    }
+    .modal { width: min(760px, 100%); }
     .modal.sm { width: min(540px, 100%); }
 
     .statusbar {
@@ -190,23 +169,50 @@
     }
     .action-error-row { margin-top: 6px; align-self: flex-start; white-space: normal; }
 
-    /* Visible keyboard focus (ARR-48): buttons, links, chips, switches,
-       and clickable rows get a consistent accent ring. */
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    .list-row.clickable:focus-visible { outline-offset: -2px; }
     button.pill-badge { border: none; cursor: pointer; }
-    .sr-only {
-      position: absolute; width: 1px; height: 1px; margin: -1px;
-      padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-    }
+
+    .view-heading { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.025em; }
+    .view-description { margin: 4px 0 0; color: var(--muted); }
+    .library-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .library-open { border: 0; background: none; padding: 0; text-align: left; font-weight: 750; cursor: pointer; }
+    .library-open:hover { color: var(--accent); }
+    .library-title { display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap; }
+    .library-row { justify-content: flex-start; }
+    .library-row-actions { display: flex; align-items: center; gap: 12px; }
+    .completeness { margin-top: 6px; }
+    .completeness-track { display: block; height: 4px; max-width: 340px; overflow: hidden; border-radius: 999px; background: #ffffff17; margin-top: 4px; }
+    .completeness-track i { display: block; height: 100%; background: var(--status-ok); }
+    .completeness-track.incomplete i { background: var(--status-warn); }
+    .detail-hero { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+    .detail-hero-body { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+    .admin-result-search { display: flex; flex-wrap: wrap; gap: 8px; }
+    .admin-result-search .input { flex: 1 1 180px; min-width: 0; }
+    .calendar-list { display: grid; gap: 8px; }
+    .calendar-day { margin: 10px 0 0; font-size: 14px; }
+    .calendar-row { border-left: 3px solid var(--border-strong); padding: 12px; }
+    .calendar-row.have { border-left-color: var(--status-ok); }
+    .calendar-row.missing { border-left-color: var(--status-err); }
+    .calendar-row.upcoming { border-left-color: var(--status-warn); }
+    .review-item, .stuck-item, .history-item, .candidate-item, .admin-request-item { margin-bottom: 8px; }
+    .review-item:last-child, .stuck-item:last-child, .history-item:last-child, .candidate-item:last-child, .admin-request-item:last-child { margin-bottom: 0; }
+    .candidate-item > div:last-child { flex-wrap: wrap; }
+    .candidate-item.recommended { border-color: var(--accent); background-color: var(--surface-elevated); }
+    .candidate-reason { margin-top: 6px; }
+    .cycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr)); gap: 10px; }
+    .cycle-card { display: grid; gap: 6px; padding: 12px; }
+    .cycle-card .pill-badge { justify-self: start; }
+    .profile-layout { display: grid; grid-template-columns: minmax(125px, 210px) minmax(0, 1fr); gap: 12px; align-items: start; }
+    .profile-rail { display: grid; gap: 4px; padding: 10px; }
+    .profile-rail .btn { justify-content: flex-start; white-space: normal; text-align: left; }
+    .weight-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+    .weight-controls { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .weight-controls input[type=range] { flex: 1 1 auto; min-width: 42px; width: 100%; accent-color: var(--accent); }
+    .weight-controls input[type=number] { width: 72px; padding: 4px 8px; text-align: right; }
 
     @media (max-width: 900px) {
       .mobile-only { display: inline-flex; }
       .app-shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: auto auto minmax(0, 1fr) auto;
         grid-template-areas: "sidebar" "topbar" "main" "statusbar";
         height: 100vh;
@@ -222,30 +228,14 @@
       .brand-sub { display: none; }
       .brand-mark { width: 28px; height: 28px; font-size: 14px; }
       .brand-title { font-size: 15px; }
-      .nav-list {
-        flex-direction: row;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding-bottom: 2px;
-      }
+      .nav-list { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
       .nav-list::-webkit-scrollbar { display: none; }
       .nav-item { width: auto; flex: 0 0 auto; white-space: nowrap; }
       .nav-section-header, .sidebar-footer { display: none; }
-      .topbar {
-        flex-wrap: wrap;
-        padding: var(--space-sm) var(--space-md);
-        gap: var(--space-sm);
-      }
+      .topbar { flex-wrap: wrap; padding: var(--space-sm) var(--space-md); gap: var(--space-sm); }
       .topbar-left, .topbar-right { flex-wrap: wrap; gap: var(--space-sm); }
       .main { padding: var(--space-md); }
-      .statusbar {
-        padding: var(--space-xs) var(--space-md);
-        flex-wrap: wrap;
-        gap: 2px 12px;
-        min-height: 34px;
-        height: auto;
-      }
+      .statusbar { padding: var(--space-xs) var(--space-md); flex-wrap: wrap; gap: 2px 12px; min-height: 34px; height: auto; }
       #status-hints, #footer-info { display: none; }
     }
 
@@ -295,6 +285,14 @@
       .season-header { flex-wrap: wrap; gap: var(--space-sm); }
       .card { padding: var(--space-md); }
       .stacked-bar { height: 10px; }
+      .library-row { flex-direction: row; align-items: center; }
+      .library-row-actions .pill-badge { display: none; }
+      .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .catalog-card { padding: 8px; }
+      .calendar-row, .stuck-item, .history-item, .candidate-item { flex-wrap: wrap; }
+      .profile-layout, .weight-row { grid-template-columns: minmax(0, 1fr); }
+      .profile-rail { display: flex; flex-wrap: wrap; }
+      .modal, .modal.sm { width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; }
     }
   </style>
 </head>
@@ -305,7 +303,7 @@
         <div class="brand-mark">B</div>
         <div>
           <div class="brand-title">breadarr</div>
-          <div class="brand-sub mono" id="brand-addr"></div>
+          <div class="brand-sub">Admin console</div>
         </div>
       </div>
       <div role="tablist" aria-label="Admin views">
@@ -384,14 +382,14 @@
             <span class="dim mono" id="theme-name-label">bread</span>
           </div>
           <div class="theme-swatches" title="Preview wallpaper-derived accents on the fixed BOS dark base">
-            <button class="theme-swatch active" data-palette="bread" style="background:#eab672;" title="bread" aria-label="bread accent" aria-pressed="true"></button>
+            <button class="theme-swatch active" data-palette="bread" style="background:#f0a84e;" title="bread" aria-label="bread accent" aria-pressed="true"></button>
             <button class="theme-swatch" data-palette="tokyo" style="background:#7aa2f7;" title="tokyo" aria-label="tokyo accent" aria-pressed="false"></button>
             <button class="theme-swatch" data-palette="teal" style="background:#2fa3a8;" title="bos-teal" aria-label="bos-teal accent" aria-pressed="false"></button>
             <button class="theme-swatch" data-palette="sage" style="background:#8ec07c;" title="sage" aria-label="sage accent" aria-pressed="false"></button>
           </div>
         </div>
         <button class="btn secondary" onclick="openAuthModal()" style="width:100%; justify-content:space-between;">
-          <span>API Auth (Bearer)</span>
+          <span>Console access</span>
           <span class="pill-badge pill-ok" id="auth-badge" style="padding:1px 6px;">?</span>
         </button>
       </div>
@@ -401,12 +399,12 @@
       <div class="topbar-left">
         <h1 class="page-title" id="topbar-title">Library</h1>
         <span class="pill-badge pill-muted" id="daemon-pill" title="Daemon liveness check">daemon: ?</span>
-        <button type="button" class="pill-badge pill-muted mono" id="cycle-pill" title="Daemon cycle status" onclick="switchTab('health')">cycles: ?</button>
+        <button type="button" class="pill-badge pill-muted mono" id="cycle-pill" title="Daemon cycle status" onclick="switchTab('health')">Status unknown</button>
         <span class="pill-badge pill-muted mono" id="updated-pill" title="When the visible data was last loaded">updated: never</span>
       </div>
       <div class="topbar-right">
         <button class="btn secondary mobile-only theme-toggle" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
-        <button class="btn secondary mobile-only" onclick="openAuthModal()" title="API bearer token">Auth</button>
+        <button class="btn secondary mobile-only" onclick="openAuthModal()" title="Console access">Access</button>
         <button class="btn secondary" id="refresh-btn" onclick="refresh()" title="Refresh (R)">Refresh</button>
         <button class="btn secondary topbar-secondary-extra" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
         <a class="btn secondary topbar-secondary-extra" href="/request" style="text-decoration:none;">User Portal</a>
@@ -417,7 +415,7 @@
     <main class="main" id="main-content" role="tabpanel" aria-labelledby="nav-tab-library"></main>
 
     <div class="auth-banner" id="auth-banner" role="alert" hidden>
-      <span>Daemon API token required: data may be stale or empty until you sign in.</span>
+      <span>Enter your console access token to load admin data.</span>
       <button class="btn secondary" onclick="openAuthModal()">Enter token</button>
       <button class="btn secondary" onclick="dismissAuthBanner()">Dismiss</button>
     </div>
@@ -436,12 +434,12 @@
       <div class="modal-header">
         <div>
           <div style="font-weight:700; font-size:16px;" id="candidates-title">Manual Release Picker</div>
-          <div class="dim" id="candidates-subtitle">Scored and gate-evaluated exactly like the automatic pipeline</div>
+          <div class="dim" id="candidates-subtitle">Ranked by your quality profile. The recommended pick has the highest score among accepted releases. Automatic searches may choose a different release.</div>
         </div>
         <div style="display:flex; align-items:center; gap:var(--space-sm);">
           <label class="chip" style="user-select:none;">
             <input type="checkbox" id="toggle-rejected" onchange="renderCandidates()" style="accent-color:var(--accent);" />
-            <span>Show gate-rejected</span>
+            <span>Show rejected<span id="rejected-count"></span></span>
           </label>
           <button class="btn secondary modal-close" onclick="closeCandidates()" aria-label="Close candidates dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
         </div>
@@ -476,15 +474,13 @@
   <div class="modal-backdrop" id="auth-modal">
     <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div class="modal-header">
-        <div style="font-weight:700; font-size:16px;" id="auth-title">Daemon API Token</div>
+        <div style="font-weight:700; font-size:16px;" id="auth-title">Console access</div>
         <button class="btn secondary modal-close" onclick="closeAuthModal()" aria-label="Close API token dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body">
         <div class="dim">
-          This console talks to <span class="mono" id="auth-origin"></span>. When
-          <span class="mono">daemon.api_token</span> is set, every API call needs
-          <span class="mono">Authorization: Bearer &lt;token&gt;</span>. The token is kept in this
-          browser's session storage (per tab, cleared when the tab closes).
+          Enter the access token configured by your breadarr operator.
+          It is kept in this browser tab only. Your Jellyfin password will not work here.
         </div>
         <div style="display:flex; flex-direction:column; gap:var(--space-xs);">
           <label class="dim" for="auth-token-input">API Token</label>
@@ -618,6 +614,8 @@
       review: [],
       stuck: null,
       releases: [],
+      historyFilter: 'all',
+      calendarFilter: 'all',
       libraryHealth: null,
       profiles: [],
       profileDetail: null,
@@ -629,6 +627,7 @@
       candidates: [],
       candidatesTarget: null,
       candidatesEpisodeId: null,
+      candidatesReturnFocusId: null,
       confirmDeleteShow: false,
       confirmDeleteFile: null,
       busy: false,
@@ -656,8 +655,6 @@
       refreshPending: false
     };
 
-    document.getElementById('brand-addr').textContent = location.host;
-    document.getElementById('auth-origin').textContent = location.origin;
     document.getElementById('footer-info').textContent = 'breadarrd \u00b7 ' + location.host;
 
     function authHeaders() {
@@ -719,24 +716,19 @@
       closeAuthModal();
       checkDaemon();
     }
-    let modalOpener = null;
     function openModalEl(id) {
-      modalOpener = document.activeElement;
-      document.getElementById(id).classList.add('open');
-      // Focus the first control so keyboard users land inside the dialog;
-      // the Tab trap in the global key handler keeps them there.
-      setTimeout(() => {
-        const modal = document.getElementById(id);
-        const first = modal && modal.querySelector('input, select, textarea, button, a[href]');
-        if (first) first.focus();
-      }, 0);
+      const background = document.querySelector('.app-shell');
+      const active = document.querySelector('.modal-backdrop.open');
+      if (active && active.id !== id) {
+        if (active.id === 'candidates-modal') closeCandidates();
+        else closeDialog(active, background);
+      }
+      openDialog(document.getElementById(id), background,
+        id === 'auth-modal' ? '#auth-token-input' : null);
     }
-    function closeModalEl(id) {
-      const modal = document.getElementById(id);
-      if (!modal.classList.contains('open')) return;
-      modal.classList.remove('open');
-      if (modalOpener && modalOpener.focus) modalOpener.focus();
-      modalOpener = null;
+    function closeModalEl(id, fallbackFocus) {
+      closeDialog(document.getElementById(id), document.querySelector('.app-shell'),
+        fallbackFocus || document.querySelector(id === 'auth-modal' ? '#refresh-btn' : '.nav-item.active'));
     }
 
     function openAuthModal() {
@@ -752,10 +744,10 @@
       const badge = document.getElementById('auth-badge');
       if (!badge) return;
       if (state.authNeeded) {
-        badge.textContent = 'AUTH !';
+        badge.textContent = 'Sign in';
         badge.className = 'pill-badge pill-err';
       } else {
-        badge.textContent = state.token ? 'TOKEN' : 'OPEN';
+        badge.textContent = state.token ? 'Token set' : 'No token';
         badge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
       }
     }
@@ -799,7 +791,7 @@
     function renderCyclePill() {
       const h = state.healthDetail;
       const el = document.getElementById('cycle-pill');
-      if (!h) { el.textContent = 'cycles: ?'; el.title = 'Daemon cycle status'; el.className = 'pill-badge pill-muted'; return; }
+      if (!h) { el.textContent = 'Status unknown'; el.title = 'Daemon cycle status'; el.className = 'pill-badge pill-muted'; return; }
       const bit = (name, c) => (c ? name + (c.ok ? ' ok' : ' FAIL') : null);
       const anyFail = [h.last_grab_cycle, h.last_import_cycle, h.last_search_cycle, h.last_upgrade_cycle, h.last_transcode_cycle]
         .filter(Boolean).some(c => !c.ok);
@@ -811,15 +803,15 @@
         bit('av1', h.last_transcode_cycle),
       ].filter(Boolean);
       if (h.search_halted) parts.push('search HALTED');
-      el.textContent = parts.length ? parts.join(' \u00b7 ') : 'cycles: not run yet';
-      el.title = el.textContent;
-      el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : 'pill-ok');
+      el.title = parts.length ? parts.join(' \u00b7 ') : 'cycles: not run yet';
+      el.textContent = h.search_halted ? 'Search paused' : anyFail ? 'Needs attention' : parts.length ? 'Cycles healthy' : 'Not run yet';
+      el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : parts.length ? 'pill-ok' : 'pill-muted');
     }
 
     const TAB_TITLES = {
-      library: 'Library', add: 'Add Media', requests: 'User Requests & Approvals',
-      calendar: 'Calendar', review: 'Review Queue', stuck: 'Stuck Diagnostics',
-      history: 'Grab History', health: 'Daemon Health & Library Probes', profiles: 'Quality Profiles'
+      library: 'Library', add: 'Add Media', requests: 'User Requests',
+      calendar: 'Calendar', review: 'Review Queue', stuck: 'Stuck',
+      history: 'Grab History', health: 'Health', profiles: 'Quality Profiles'
     };
 
     function scrollMainTop() {
@@ -834,33 +826,24 @@
        typing in the library filter does not flood the Back stack. */
     let applyingRoute = false;
 
-    function currentRouteHash() {
-      if (state.tab === 'library' && state.detailId) return '#/library/' + state.detailId;
-      if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
-        return '#/profiles/' + (state.profileDetailId || state.profileDetail.id);
-      }
+    function writeHash(push) {
       const params = new URLSearchParams();
-      if (state.tab === 'library') {
+      let path = state.tab;
+      if (state.tab === 'library' && state.detailId) path += '/' + state.detailId;
+      else if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
+        path += '/' + (state.profileDetailId || state.profileDetail.id);
+      } else if (state.tab === 'library') {
         if (state.libraryFilter !== 'all') params.set('f', state.libraryFilter);
         if (state.librarySort !== 'title') params.set('sort', state.librarySort);
         if (state.libraryQuery) params.set('q', state.libraryQuery);
       }
       if (state.tab === 'requests' && state.requestsFilter !== 'all') params.set('f', state.requestsFilter);
-      const qs = params.toString();
-      return '#/' + state.tab + (qs ? '?' + qs : '');
-    }
-
-    function writeHash(push) {
-      const h = currentRouteHash();
-      if (location.hash === h) return;
-      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+      if (state.tab === 'add' && state.addQuery) params.set('q', state.addQuery);
+      writeHashRoute(path, params, push);
     }
 
     function parseRouteHash() {
-      const raw = (location.hash || '').replace(/^#\/?/, '');
-      const qmark = raw.indexOf('?');
-      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
-      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
+      const { path, params } = readHashRoute();
       const parts = path.split('/').filter(Boolean);
       const tab = Object.prototype.hasOwnProperty.call(TAB_TITLES, parts[0]) ? parts[0] : 'library';
       let detailId = null;
@@ -881,12 +864,26 @@
       }
       if (route.tab === 'requests') {
         const f = params.get('f');
-        state.requestsFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
+        state.requestsFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved', 'cancelled'].includes(f) ? f : 'all';
       }
     }
 
     function applyRouteFromHash(isBoot) {
       const route = parseRouteHash();
+      if (profileDirty() && route.profileId !== state.profileDetail?.id) {
+        writeHash(true);
+        setStatus('Save or discard your changes before leaving the profile.');
+        return;
+      }
+      closeCandidates();
+      if (route.tab === 'add') {
+        clearTimeout(addSearchTimer);
+        addSearchSeq += 1;
+        state.addQuery = (route.params.get('q') || '').slice(0, 200);
+        state.addResults = [];
+        state.addError = '';
+        state.addLoading = false;
+      }
       applyingRoute = true;
       try {
         applyFilterParams(route);
@@ -910,9 +907,10 @@
         applyingRoute = false;
       }
       writeHash(false);
+      if (route.tab === 'add' && state.addQuery.trim()) runAddSearch();
     }
 
-    window.addEventListener('popstate', () => applyRouteFromHash(false));
+    window.addEventListener('hashchange', () => applyRouteFromHash(false));
 
     function setLibraryFilter(f) { state.libraryFilter = f; render(); writeHash(false); }
     function setLibrarySort(v) { state.librarySort = v; render(); writeHash(false); }
@@ -920,6 +918,11 @@
     function setRequestsFilter(f) { state.requestsFilter = f; render(); writeHash(false); }
 
     function switchTab(tab, keepDetail, isBackground) {
+      if (!applyingRoute && state.tab === 'profiles' && profileDirty()) {
+        setStatus('Save or discard your changes before leaving the profile.');
+        document.getElementById('profile-back-btn')?.focus();
+        return;
+      }
       state.tab = tab;
       if (!keepDetail) { state.detailId = null; state.detail = null; }
       state.confirmDeleteShow = false;
@@ -1021,11 +1024,15 @@
             switch (state.tab) {
               case 'library':
                 if (state.detailId) {
+                  const detailId = state.detailId;
                   try {
-                    state.detail = await api('/media/' + state.detailId, apiOpts);
+                    const detail = await api('/media/' + detailId, apiOpts);
+                    if (state.tab !== 'library' || state.detailId !== detailId) break;
+                    state.detail = detail;
                     state.detailError = '';
                     state.detailLoaded = true;
                   } catch (e) {
+                    if (state.tab !== 'library' || state.detailId !== detailId) break;
                     state.detail = null;
                     state.detailError = e.message;
                     state.detailLoaded = true;
@@ -1076,10 +1083,9 @@
                   // Keep the live detail object: a poll must never
                   // replace open edits with the server copy.
                 } else if (wasDirty) {
-                  freshDetail.weights = state.profileDetail.weights;
-                  state.profileDetail = freshDetail;
+                  state.profileDetail = { ...freshDetail, weights: { ...state.profileDetail.weights } };
                 } else {
-                  state.profileDetail = freshDetail;
+                  state.profileDetail = freshDetail ? { ...freshDetail, weights: { ...freshDetail.weights } } : null;
                 }
                 if (state.profileDetail && !wasDirty) state.profileSavedWeights = Object.assign({}, state.profileDetail.weights);
                 if (wanted && !state.profileDetail) state.profileDetailId = null;
@@ -1185,6 +1191,15 @@
     // ---------------------------------------------------------------------
     // Library
     // ---------------------------------------------------------------------
+    function libraryCompletion(m) {
+      if (!m.monitored) return { label: 'Not monitored', ratio: null, missing: 0 };
+      const total = m.kind === 'movie' ? (m.movie_has_file == null ? null : 1) : m.monitored_episode_count;
+      if (total == null) return { label: 'File status unavailable', ratio: null, missing: 0 };
+      if (!total) return { label: 'No monitored episodes', ratio: null, missing: 0 };
+      const missing = m.kind === 'movie' ? Number(!m.movie_has_file) : m.missing_count;
+      return { label: m.kind === 'movie' ? (missing ? 'Not on disk' : 'File on disk') : `${total - missing} of ${total} monitored episodes`, ratio: (total - missing) / total, missing };
+    }
+
     function renderLibrary() {
       if (viewIsLoading('library')) return skeletonRows(6, 'Loading library...');
       const q = state.libraryQuery.trim().toLowerCase();
@@ -1192,31 +1207,38 @@
         if (q && !m.title.toLowerCase().includes(q)) return false;
         if (state.libraryFilter === 'series') return m.kind === 'series';
         if (state.libraryFilter === 'movies') return m.kind === 'movie';
-        if (state.libraryFilter === 'missing') return m.missing_count > 0;
+        if (state.libraryFilter === 'missing') return libraryCompletion(m).missing > 0;
         if (state.libraryFilter === 'unmonitored') return !m.monitored;
         return true;
       });
       items.sort((a, b) => {
-        if (state.librarySort === 'missing') return b.missing_count - a.missing_count;
+        if (state.librarySort === 'missing') return libraryCompletion(b).missing - libraryCompletion(a).missing || a.title.localeCompare(b.title);
         if (state.librarySort === 'kind') return a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title);
         return a.title.localeCompare(b.title);
       });
       const filters = [['all', 'All'], ['series', 'Series'], ['movies', 'Movies'], ['missing', 'Missing'], ['unmonitored', 'Unmonitored']];
       const rows = items.map(m => {
-        const miss = m.missing_count > 0
-          ? `<span class="pill-badge ${m.monitored ? (m.episode_count && m.missing_count / m.episode_count > 0.25 ? 'pill-err' : 'pill-warn') : 'pill-muted'}">${m.missing_count} missing</span>`
+        const progress = libraryCompletion(m);
+        const pct = progress.ratio == null ? null : Math.round(progress.ratio * 100);
+        const miss = pct == null ? '' : progress.missing
+          ? `<span class="pill-badge pill-warn">${progress.missing} missing</span>`
           : '<span class="pill-badge pill-ok">Complete</span>';
         return `
-          <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${m.id}" aria-label="Open ${escHtml(m.title)} details" onclick="openDetail(${m.id})">
-            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              <span class="pill-badge ${m.kind === 'movie' ? 'pill-movie' : 'pill-tv'}">${m.kind === 'movie' ? 'Movie' : 'TV'}</span>
-              <div style="min-width:0;">
-                <div style="font-weight:700; ${m.monitored ? '' : 'opacity:0.55;'}">${escHtml(m.title)} <span class="dim">(${m.year || '-'})</span></div>
-                <div class="dim mono">${m.kind === 'movie' ? 'movie' : m.episode_count + ' episodes'} \u00b7 ${m.monitored ? 'monitored' : 'unmonitored'}</div>
-                ${actionErrorPill('monitor-media-' + m.id)}
+          <div class="list-row library-row">
+            ${catalogPoster(m.poster_url, m.title, 'catalog-poster-sm')}
+            <div class="library-info">
+              <div class="library-title">
+                <button class="library-open" onclick="openDetail(${m.id})" aria-label="Open ${escHtml(m.title)} details">${escHtml(m.title)}</button>
+                ${m.year ? `<span class="dim">${m.year}</span>` : ''}
+                <span class="pill-badge ${m.kind === 'movie' ? 'pill-movie' : 'pill-tv'}">${m.kind === 'movie' ? 'Film' : 'Series'}</span>
               </div>
+              <div class="completeness">
+                <span class="dim">${progress.label}</span>
+                ${pct == null ? '' : `<span class="completeness-track ${progress.missing ? 'incomplete' : ''}" role="progressbar" aria-label="Monitored completeness for ${escHtml(m.title)}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></span>`}
+              </div>
+              ${actionErrorPill('monitor-media-' + m.id)}
             </div>
-            <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;" onclick="event.stopPropagation()">
+            <div class="library-row-actions">
               ${miss}
               <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
             </div>
@@ -1227,7 +1249,7 @@
         <div class="view-stack">
           <div class="toolbar">
             <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="setLibraryFilter('${k}')">${l}</button>`).join('')}
+              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" aria-pressed="${state.libraryFilter === k}" onclick="setLibraryFilter('${k}')">${l}</button>`).join('')}
             </div>
             <div class="toolbar-group">
               <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" aria-label="Filter library by title" value="${escHtml(state.libraryQuery)}"
@@ -1242,7 +1264,7 @@
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);">
               <span class="dim" style="font-weight:700;">Showing ${items.length} of ${state.library.length} tracked titles</span>
-              <span class="dim">Click a title to manage episodes, releases, or files</span>
+              <span class="dim">Open a title to manage it</span>
             </div>
             ${rows}
           </div>
@@ -1305,14 +1327,14 @@
               <div>
                 <div class="card-title">Movie File</div>
                 <div style="margin-top:6px; display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
-                  ${m.episodes.length || state.library.find(x => x.id === m.id)?.missing_count === 0
-                    ? '<span class="pill-badge pill-ok">File on disk</span>'
-                    : '<span class="pill-badge pill-warn">Missing</span>'}
+                  ${m.movie_has_file === true ? '<span class="pill-badge pill-ok">File on disk</span>'
+                    : m.movie_has_file === false ? '<span class="pill-badge pill-warn">Missing</span>'
+                    : '<span class="pill-badge pill-muted">File status unavailable</span>'}
                 </div>
               </div>
               <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-                <button class="btn suggested-action"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, null)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
-                ${delFile}
+                <button id="pick-release-${m.id}-movie" class="btn suggested-action"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, null, null, this.id)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
+                ${m.movie_has_file !== false ? delFile : ''}
               </div>
             </div>
             <div class="dim">Deleting the imported file removes the row and the file on disk, freeing the movie to be re-grabbed.</div>
@@ -1330,7 +1352,8 @@
           const eps = seasons[sNum].slice().sort((a, b) => a.episode_number - b.episode_number);
           seasons[sNum] = eps;
           seasonInfo[sNum] = {
-            complete: eps.length > 0 && eps.every(e => e.has_file),
+            complete: eps.some(e => e.monitored) && eps.every(e => !e.monitored || e.has_file),
+            total: eps.filter(e => e.monitored).length,
             missing: eps.filter(e => e.monitored && !e.has_file).length,
           };
         });
@@ -1349,7 +1372,7 @@
           return `
             <details class="season-card" id="season-${sNum}" ${isOpen ? 'open' : ''} ontoggle="state.openSeasons[${sNum}]=this.open">
               <summary class="season-header">
-                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files${info.missing ? ', ' + info.missing + ' missing' : ''})</span>${info.complete ? ' <span class="pill-badge pill-ok">Complete</span>' : ''}
+                <div style="font-weight:700;">Season ${sNum} <span class="dim">${info.total ? `(${info.total - info.missing}/${info.total} monitored${info.missing ? ", " + info.missing + " missing" : ""})` : "(not monitored)"}</span>${info.complete ? ' <span class="pill-badge pill-ok">Complete</span>' : ''}
                   ${actionErrorPill('monitor-season-' + m.id + '-' + sNum)}
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm);">
@@ -1378,7 +1401,7 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
                       ${pill}
-                      <button class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id})">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
+                      <button id="pick-release-${m.id}-${ep.id}" class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id}, null, this.id)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
                       ${del}
                       <button class="switch ${ep.monitored ? 'checked' : ''}" role="switch" aria-checked="${ep.monitored}" aria-label="Monitored for S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
                     </div>
@@ -1403,22 +1426,22 @@
             </div>
           </div>
           ${actionErrorPill('search-now-' + m.id)}${actionErrorPill('delete-media-' + m.id)}
-          <div class="card">
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-md); flex-wrap:wrap;">
-              <div>
-                <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
-                  ${kindTag}
-                  <h2 style="margin:0; font-size:20px;">${escHtml(m.title)} <span class="dim">(${m.year || '-'})</span></h2>
-                </div>
-                <div class="dim mono" style="margin-top:6px;">Root: ${escHtml(m.root_folder)}</div>
-                ${actionErrorPill('monitor-media-' + m.id)}
+          <section class="card detail-hero">
+            ${catalogPoster(m.poster_url, m.title, 'catalog-poster-lg')}
+            <div class="detail-hero-body">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h2 class="view-heading">${escHtml(m.title)} <span class="dim">${m.year || ''}</span></h2>
+                ${kindTag}
               </div>
-              <div style="display:flex; align-items:center; gap:var(--space-sm);">
+              ${m.overview ? `<p class="view-description">${escHtml(m.overview)}</p>` : ''}
+              <p class="dim mono">Folder: ${escHtml(m.root_folder)}</p>
+              ${actionErrorPill('monitor-media-' + m.id)}
+              <div style="display:flex; align-items:center; gap:12px;">
                 <span class="dim">Monitored</span>
                 <button class="switch ${m.monitored ? 'checked' : ''}" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
               </div>
             </div>
-          </div>
+          </section>
           ${body}
         </div>`;
     }
@@ -1532,23 +1555,13 @@
         if (highlightEpisode(episodeId) || Date.now() - started > 3000) clearInterval(timer);
       }, 60);
     }
-    /* Like openEpisode, then straight into the candidate picker for
-       that episode: the stuck view promises manual picking, so the
-       click should land on the picker, not on the show page. */
-    function openEpisodePicker(mediaId, episodeId) {
-      openDetail(mediaId);
-      const started = Date.now();
-      const timer = setInterval(() => {
-        const rowReady = episodeId && highlightEpisode(episodeId);
-        const detailReady = state.detail && state.detail.id === mediaId;
-        if (rowReady || (!episodeId && detailReady)) {
-          clearInterval(timer);
-          openCandidates(mediaId, episodeId);
-        } else if (Date.now() - started > 3000) {
-          clearInterval(timer);
-          setStatus('detail did not load; use Pick Release on the episode row');
-        }
-      }, 60);
+    /* Keep the stuck view visible underneath the direct release action. */
+    function openEpisodePicker(mediaId, episodeId, openerId) {
+      mediaId = Number(mediaId);
+      const title = [...(state.stuck?.stalled_grabs || []), ...(state.stuck?.maxed_out_search_targets || [])]
+        .find(row => row.media_item_id === mediaId && (row.episode_id ?? null) === episodeId);
+      const label = title ? title.media_title + (episodeId && title.season_number != null ? ' ' + episodeLabel(title) : '') : null;
+      openCandidates(mediaId, episodeId, label, openerId);
     }
     /* Season jump bar: open the target season (completed seasons start
        collapsed) and scroll it into view. */
@@ -1577,26 +1590,27 @@
     // ---------------------------------------------------------------------
     // Candidates modal
     // ---------------------------------------------------------------------
-    async function openCandidates(mediaId, episodeId) {
-      state.candidatesTarget = { mediaId, episodeId };
+    async function openCandidates(mediaId, episodeId, labelHint, openerId) {
+      const target = { mediaId, episodeId };
+      state.candidatesTarget = target;
+      state.candidatesReturnFocusId = openerId || (document.activeElement && document.activeElement.id) || null;
       state.candidates = [];
       document.getElementById('toggle-rejected').checked = false;
+      document.getElementById('rejected-count').textContent = '';
       // Human label, not internal ids: the detail view is already loaded
       // when this is opened from a row.
-      let label = 'media ' + mediaId;
+      let label = labelHint || 'this title';
       if (state.detail && state.detail.id === mediaId) {
         label = state.detail.title;
         if (episodeId) {
           const ep = (state.detail.episodes || []).find(e => e.id === episodeId);
           if (ep) {
             label += ` S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}`;
-            if (ep.title) label += ' - ' + ep.title;
+            if (ep.title) label += ': ' + ep.title;
           }
         }
-      } else if (episodeId) {
-        label = 'episode ' + episodeId;
       }
-      document.getElementById('candidates-title').textContent = 'Candidates: ' + label;
+      document.getElementById('candidates-title').textContent = 'Pick a release for ' + label;
       state.candidatesLoading = true;
       state.pendingActions['open-candidates'] = true;
       document.getElementById('candidates-body').innerHTML =
@@ -1606,10 +1620,15 @@
       openModalEl('candidates-modal');
       render();
       try {
-        state.candidates = await api((episodeId ? '/episode/' + episodeId : '/media/' + mediaId) + '/candidates');
-        renderCandidates();
+        const candidates = await api((episodeId ? '/episode/' + episodeId : '/media/' + mediaId) + '/candidates');
+        if (state.candidatesTarget === target) {
+          state.candidates = candidates;
+          renderCandidates();
+        }
       } catch (e) {
-        document.getElementById('candidates-body').innerHTML = `<span class="pill-badge pill-err">${escHtml(e.message)}</span>`;
+        if (state.candidatesTarget === target) {
+          document.getElementById('candidates-body').innerHTML = `<span class="pill-badge pill-err" role="alert">${escHtml(e.message)}</span>`;
+        }
       } finally {
         state.candidatesLoading = false;
         delete state.pendingActions['open-candidates'];
@@ -1617,7 +1636,12 @@
       }
     }
     function closeCandidates() {
-      closeModalEl('candidates-modal');
+      const returnFocusId = state.candidatesReturnFocusId;
+      closeModalEl('candidates-modal', () => {
+        const target = returnFocusId ? document.getElementById(returnFocusId) : null;
+        return target && !target.disabled ? target : document.querySelector('.nav-item.active');
+      });
+      state.candidatesReturnFocusId = null;
       state.armedGrabOverride = null;
       state.candidates = [];
       state.candidatesTarget = null;
@@ -1625,23 +1649,29 @@
     function renderCandidates() {
       const showRejected = document.getElementById('toggle-rejected').checked;
       const rejectedCount = state.candidates.filter(c => c.rejected_reason).length;
+      document.getElementById('rejected-count').textContent = rejectedCount ? ` (${rejectedCount})` : '';
       const entries = state.candidates
         .map((c, idx) => [idx, c])
-        .filter(([, c]) => showRejected || !c.rejected_reason);
+        .filter(([, c]) => showRejected || !c.rejected_reason)
+        .sort(([, a], [, b]) => Number(Boolean(a.rejected_reason)) - Number(Boolean(b.rejected_reason)) || (b.score || 0) - (a.score || 0));
+      const accepted = entries.filter(([, c]) => !c.rejected_reason);
+      const recommendedIdx = accepted.length ? accepted[0][0] : null;
       const rows = entries.map(([idx, c]) => {
+        const recommended = idx === recommendedIdx;
         const verdict = c.rejected_reason
           ? `<span class="pill-badge pill-err">REJECTED: ${escHtml(c.rejected_reason)}</span>`
           : `<span class="pill-badge ${c.score >= 8 ? 'pill-ok' : 'pill-warn'}">score ${Number(c.score || 0).toFixed(1)}</span>`;
         const grabKey = 'grab-candidate-' + idx;
         const action = c.rejected_reason
           ? (state.armedGrabOverride === idx
-            ? `<button class="btn destructive-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Confirm Grab Anyway')}</button><button class="btn secondary" onclick="state.armedGrabOverride=null; renderCandidates();">Keep</button>`
+            ? `<button class="btn destructive-action secondary candidate-confirm"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Confirm Grab Anyway')}</button><button class="btn secondary" onclick="state.armedGrabOverride=null; renderCandidates();">Keep</button>`
             : `<button class="btn destructive-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab anyway')}</button>`)
           : `<button class="btn suggested-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab')}</button>`;
         return `
-          <div class="list-row">
+          <div class="card list-row candidate-item${recommended ? ' recommended' : ''}">
             <div style="min-width:0;">
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                ${recommended ? '<span class="pill-badge pill-warn candidate-recommended">Recommended pick</span>' : ''}
                 <span class="pill-badge pill-accent mono">${escHtml(c.source_name)}</span>
                 ${c.resolution ? `<span class="pill-badge pill-muted mono">${c.resolution}p</span>` : ''}
                 ${c.is_season_pack ? '<span class="pill-badge pill-tv">PACK</span>' : ''}
@@ -1649,6 +1679,7 @@
                 <span class="dim mono">${c.seeders == null ? '?' : c.seeders}S / ${c.leechers == null ? '?' : c.leechers}L \u00b7 ${fmtBytes(c.size_bytes)}</span>
               </div>
               <div class="mono" style="font-size:13px; word-break:break-all;">${escHtml(c.raw_title)}</div>
+              ${recommended ? '<div class="dim sm candidate-reason">Highest score among accepted releases. Automatic searches may choose a different release.</div>' : ''}
               ${actionErrorPill('grab-candidate-' + idx)}
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
@@ -1658,9 +1689,9 @@
           </div>`;
       }).join('');
       const emptyText = (!entries.length && rejectedCount && !showRejected)
-        ? `No accepted candidates. ${rejectedCount} gate rejected candidate(s) hidden: enable Show gate-rejected to review an override.`
+        ? `No accepted releases. Use Show rejected to review ${rejectedCount} ${rejectedCount === 1 ? 'release' : 'releases'} outside your rules.`
         : 'No candidates.';
-      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${rows || `<div class="list-row"><span class="dim">${emptyText}</span></div>`}</div>`;
+      document.getElementById('candidates-body').innerHTML = `<div>${rows || `<div class="card dim">${emptyText}</div>`}</div>`;
     }
     async function grabCandidate(idx) {
       const c = state.candidates[idx];
@@ -1674,6 +1705,7 @@
         state.armedGrabOverride = idx;
         setStatus('Click again to grab anyway and override the gate; the override and its reason are recorded in the event history');
         renderCandidates();
+        document.querySelector('#candidates-body .candidate-confirm')?.focus();
         return;
       }
       await runAction('grab-candidate-' + idx, async () => {
@@ -1706,46 +1738,36 @@
       const rows = results.map((r, idx) => {
         const addKey = 'add-catalog-' + r.kind + '-' + r.external_id;
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
-        const poster = r.poster_url
-          ? `<img class="catalog-poster catalog-poster-sm" src="${escHtml(r.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-          : `<div class="catalog-poster catalog-poster-sm catalog-poster-empty" aria-hidden="true">${escHtml((r.title || '?').slice(0, 1))}</div>`;
-        const overview = r.overview ? `<div class="dim catalog-overview" style="-webkit-line-clamp:2;">${escHtml(r.overview)}</div>` : '';
+        const overview = r.overview ? `<div class="dim catalog-overview">${escHtml(r.overview)}</div>` : '';
         return `
-          <div class="list-row">
-            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              ${poster}
-              <span class="pill-badge ${r.kind === 'series' ? 'pill-tv' : 'pill-movie'}">${r.kind === 'series' ? 'TV (TVDB)' : 'Movie (TMDB)'}</span>
-              <div style="min-width:0;">
-                <div style="font-weight:700;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></div>
-                ${overview}
-                <div class="dim mono">ID #${escHtml(r.external_id)} \u2192 ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>
-                ${actionErrorPill(addKey)}
-              </div>
+          <article class="catalog-card card">
+            ${catalogPoster(r.poster_url, r.title)}
+            <h2>${escHtml(r.title)}</h2>
+            <div class="dim">${r.kind === 'series' ? 'Series' : 'Film'}${r.year ? ' &middot; ' + r.year : ''}</div>
+            ${overview}
+            ${root ? `<div class="dim catalog-path">Folder: ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>` : ''}
+            ${actionErrorPill(addKey)}
+            <div class="catalog-card-footer">
+              <button class="btn secondary suggested-action" aria-label="Add and monitor ${escHtml(r.title)}"${pendingAttrs(addKey)} onclick="addCatalog(${idx})">${busyLabel(addKey, 'Adding...', 'Add &amp; Monitor')}</button>
             </div>
-            <button class="btn suggested-action"${pendingAttrs(addKey)} onclick="addCatalog(${idx})">${busyLabel(addKey, 'Adding...', 'Add &amp; Monitor')}</button>
-          </div>`;
+          </article>`;
       }).join('');
       const resultsBlock = state.addLoading
-        ? `<div class="boxed-list" aria-busy="true"><div class="list-row"><span class="dim" role="status">Searching TVDB and TMDB...</span></div><div class="skeleton-row"><div class="skeleton-bar" style="width:55%;"></div></div><div class="skeleton-row"><div class="skeleton-bar" style="width:72%;"></div></div></div>`
+        ? `<div class="boxed-list" aria-busy="true"><div class="list-row"><span class="dim" role="status">Searching the catalog...</span></div><div class="skeleton-row"><div class="skeleton-bar" style="width:55%;"></div></div><div class="skeleton-row"><div class="skeleton-bar" style="width:72%;"></div></div></div>`
         : results.length
-        ? `<div class="boxed-list">${rows}</div>`
-        : `<div class="card"><span class="dim">Search TVDB and TMDB to add shows or movies.</span></div>`;
+        ? `<div class="catalog-grid">${rows}</div>`
+        : `<div class="card"><span class="dim">${state.addQuery ? 'No matching titles.' : 'Search for a show or film to get started.'}</span></div>`;
 
       return `
         <div class="view-stack">
-          <div class="card">
-            <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-              <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..." aria-label="Search TVDB and TMDB catalogs"
+          <div><h2 class="view-heading">Add a show or film</h2><p class="view-description">Search the catalog to add a title to the library and track it.</p></div>
+          <div class="admin-result-search">
+              <input id="add-search-input" class="input" placeholder="Search the catalog" aria-label="Search the catalog"
                 value="${escHtml(state.addQuery)}"
                 oninput="onAddSearchInput(this.value)"
                 onkeydown="if(event.key==='Enter') submitAddSearch()" />
               <button class="btn"${state.addLoading ? ' disabled aria-busy="true"' : ''} onclick="submitAddSearch()">${state.addLoading ? 'Searching...' : 'Search'}</button>
               <button class="btn" onclick="clearAddSearch()">Clear</button>
-            </div>
-            <div class="dim" style="margin-top:var(--space-sm);">
-              Queries both catalog providers at once. Added items land in their own
-              <span class="mono">{root}/{Title} ({Year})</span> folder.
-            </div>
           </div>
           ${state.addError ? `
             <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
@@ -1757,11 +1779,13 @@
     }
     function onAddSearchInput(value) {
       state.addQuery = value;
+      writeHash(false);
       clearTimeout(addSearchTimer);
       addSearchSeq += 1;
       if (!value.trim()) {
         state.addResults = [];
         state.addError = '';
+        state.addLoading = false;
         render();
         focusInput('add-search-input');
         return;
@@ -1778,6 +1802,8 @@
       state.addQuery = '';
       state.addResults = [];
       state.addError = '';
+      state.addLoading = false;
+      writeHash(false);
       render();
       focusInput('add-search-input');
     }
@@ -1820,7 +1846,7 @@
         if (seq === addSearchSeq) {
           state.addLoading = false;
           render();
-          focusInput('add-search-input');
+          if (state.tab === 'add') focusInput('add-search-input');
         }
       }
     }
@@ -1832,14 +1858,15 @@
       const folder = root.replace(/\/+$/, '') + '/' + r.title.replace(/[\/\\:*?"<>|]/g, '_') + (r.year ? ' (' + r.year + ')' : '');
       await runAction(key, async () => {
         if (r.kind === 'series') {
-          await api('/media', { method: 'POST', body: { tvdb_id: String(r.external_id), title: r.title, year: r.year, aliases: [], root_folder: folder } });
+          await api('/media', { method: 'POST', body: { tvdb_id: String(r.external_id), title: r.title, year: r.year, poster_url: r.poster_url, overview: r.overview, aliases: [], root_folder: folder } });
         } else {
-          await api('/media/movie', { method: 'POST', body: { tmdb_id: String(r.external_id), title: r.title, year: r.year, root_folder: folder } });
+          await api('/media/movie', { method: 'POST', body: { tmdb_id: String(r.external_id), title: r.title, year: r.year, poster_url: r.poster_url, overview: r.overview, root_folder: folder } });
         }
         clearTimeout(addSearchTimer);
         addSearchSeq += 1;
         state.addQuery = '';
         state.addResults = [];
+        if (state.tab === 'add') writeHash(false);
       }, { success: 'added ' + r.title, errorPrefix: 'add failed: ' });
     }
 
@@ -1859,8 +1886,9 @@
     }
     function renderRequests() {
       if (viewIsLoading('requests')) return skeletonRows(4, 'Loading requests...');
-      const filters = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Disapproved']];
-      const list = state.requests.filter(r => state.requestsFilter === 'all' || r.status === state.requestsFilter);
+      const filters = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Declined'], ['cancelled', 'Cancelled']];
+      const list = state.requests.filter(r => state.requestsFilter === 'all' || r.status === state.requestsFilter)
+        .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || String(b.created_at).localeCompare(String(a.created_at)));
       const count = s => state.requests.filter(r => r.status === s).length;
       const rows = list.map(r => {
         const isTv = r.kind === 'series';
@@ -1901,14 +1929,15 @@
             <button class="btn secondary" onclick="state.disapproveTargetId=null; render();">Cancel</button>
           </div>` : '';
         return `
-          <div class="list-row" style="align-items:flex-start;">
+          <article class="card list-row admin-request-item" style="align-items:flex-start;">
+            ${catalogPoster(r.poster_url, r.title, 'catalog-poster-sm')}
             <div style="min-width:0; flex:1;">
               <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                 <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
                 <span style="font-weight:700; font-size:15px;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></span>
                 ${requestStatusPill(r)}
                 <span class="pill-badge pill-muted">@${escHtml(r.username)}</span>
-                <span class="dim mono">${fmtDate(r.created_at)}</span>
+                <span class="dim mono">${escHtml(fmtRelativeDate(r.created_at))}</span>
               </div>
               <div class="dim" style="margin-top:4px;">
                 Scope: <span class="mono">${escHtml(r.scope)}</span>
@@ -1921,30 +1950,19 @@
               ${disapproveEditor}
             </div>
             <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">${approve}</div>
-          </div>`;
+          </article>`;
       }).join('') || '<div class="list-row"><span class="dim">No requests.</span></div>';
 
       return `
         <div class="view-stack">
-          <div class="stats-grid">
-            <button class="stat-card ${state.requestsFilter === 'all' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'all'}" onclick="setRequestsFilter('all')"><span class="stat-label">All Requests</span><span class="stat-value">${state.requests.length}</span></button>
-            <button class="stat-card ${state.requestsFilter === 'pending' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'pending'}" onclick="setRequestsFilter('pending')"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></button>
-            <button class="stat-card ${state.requestsFilter === 'downloading' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'downloading'}" onclick="setRequestsFilter('downloading')"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></button>
-            <button class="stat-card ${state.requestsFilter === 'available' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'available'}" onclick="setRequestsFilter('available')"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></button>
-            <button class="stat-card ${state.requestsFilter === 'disapproved' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'disapproved'}" onclick="setRequestsFilter('disapproved')"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></button>
-          </div>
           <div class="toolbar">
-            <div class="toolbar-group" style="margin-left:auto;">
-              <a class="btn secondary" href="/request" style="text-decoration:none;">Open User Portal</a>
-            </div>
+            <div><h2 class="view-heading">User requests</h2><p class="view-description">${count('pending')} waiting for a decision. Approving adds to the library and starts a search.</p></div>
+            <a class="btn secondary" href="/request">Open user portal</a>
           </div>
-          <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);">
-              <span style="font-weight:700;">Incoming Jellyfin User Requests</span>
-              <span class="dim">Approving adds to the library and dispatches a search</span>
-            </div>
-            ${rows}
+          <div class="toolbar-group" aria-label="Filter user requests">
+            ${filters.map(([key, label]) => `<button class="chip ${state.requestsFilter === key ? 'active' : ''}" aria-pressed="${state.requestsFilter === key}" onclick="setRequestsFilter('${key}')">${label} <span class="mono">${key === 'all' ? state.requests.length : count(key)}</span></button>`).join('')}
           </div>
+          <div>${rows}</div>
         </div>`;
     }
     async function approveRequest(id) {
@@ -1997,28 +2015,34 @@
     function renderCalendar() {
       if (viewIsLoading('calendar')) return skeletonRows(5, 'Loading calendar...');
       const today = new Date().toISOString().slice(0, 10);
-      const rows = state.calendar.map(c => {
-        let pill = '';
-        if (c.has_file) pill = '<span class="pill-badge pill-ok">Have it</span>';
-        else if (!c.monitored) pill = '<span class="pill-badge pill-muted">Unmonitored</span>';
-        else if (c.air_date > today) pill = '<span class="pill-badge pill-warn">Upcoming</span>';
-        else pill = '<span class="pill-badge pill-err">Aired, missing</span>';
-        const isToday = c.air_date === today;
-        return `
-          <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${c.media_item_id}" aria-label="Open ${escHtml(c.media_title)} details" style="${isToday ? 'background:var(--accent-soft);' : ''}" onclick="openDetail(${c.media_item_id})">
-            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              <span class="mono" style="min-width:96px; font-weight:${isToday ? 700 : 400};">${escHtml(c.air_date)}</span>
-              ${isToday ? '<span class="pill-badge pill-accent">Today</span>' : ''}
-              <span class="mono dim">S${String(c.season_number).padStart(2, '0')}E${String(c.episode_number).padStart(2, '0')}</span>
-              <div style="min-width:0;"><span style="font-weight:700;">${escHtml(c.media_title)}</span><span class="dim"> \u00b7 ${escHtml(c.title || '')}</span></div>
-            </div>
-            <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">${pill}</div>
-          </div>`;
-      }).join('') || '<div class="list-row"><span class="dim">Nothing in the calendar window.</span></div>';
+      const groups = new Map();
+      for (const item of state.calendar) {
+        if (state.calendarFilter === 'today' && item.air_date !== today) continue;
+        if (state.calendarFilter === 'upcoming' && item.air_date <= today) continue;
+        if (!groups.has(item.air_date)) groups.set(item.air_date, []);
+        groups.get(item.air_date).push(item);
+      }
+      const rows = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([day, entries]) => `
+        <section class="calendar-list">
+          <h3 class="calendar-day">${escHtml(day)} ${day === today ? '<span class="pill-badge pill-accent">Today</span>' : ''}</h3>
+          ${entries.map(c => {
+            const tone = c.has_file ? 'have' : !c.monitored ? '' : c.air_date > today ? 'upcoming' : 'missing';
+            const [cls, label] = {have: ['ok', 'On disk'], upcoming: ['warn', 'Upcoming'], missing: ['err', 'Aired, missing'], '': ['muted', 'Not monitored']}[tone];
+            return `<div class="card list-row calendar-row ${tone}">
+              <div><strong>${escHtml(c.media_title)}</strong> <span class="dim mono">${episodeLabel(c)}</span>${c.title ? `<div class="dim">${escHtml(c.title)}</div>` : ''}</div>
+              <div class="toolbar-group"><span class="pill-badge pill-${cls}">${label}</span><button class="btn secondary" aria-label="Open ${escHtml(c.media_title)} details" onclick="openDetail(${c.media_item_id})">Open show</button></div>
+            </div>`;
+          }).join('')}
+        </section>`).join('') || '<div class="card dim">Nothing in this calendar window.</div>';
       return `
         <div class="view-stack">
-          <div class="card"><span class="dim">Window: 7 days past to 21 days forward. Click an entry to open its show.</span></div>
-          <div class="boxed-list">${rows}</div>
+          <div class="toolbar">
+            <div><h2 class="view-heading">Coming and missing</h2><p class="view-description">The last 7 days and the next 21 days of episodes.</p></div>
+            <div class="toolbar-group" aria-label="Calendar window">
+              ${[['all','Full window'], ['today','Today'], ['upcoming','Upcoming']].map(([key, label]) => `<button class="chip ${state.calendarFilter === key ? 'active' : ''}" aria-pressed="${state.calendarFilter === key}" onclick="state.calendarFilter='${key}'; render();">${label}</button>`).join('')}
+            </div>
+          </div>
+          ${rows}
         </div>`;
     }
 
@@ -2031,12 +2055,12 @@
         const pct = Math.round(r.confidence * 100);
         const cls = pct < 70 ? 'pill-err' : pct < 85 ? 'pill-warn' : 'pill-ok';
         return `
-          <div class="list-row">
+          <div class="card list-row review-item">
             <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
               <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                 <span class="pill-badge ${cls}">${pct}% match</span>
                 <span style="font-weight:700;">\u2192 ${escHtml(r.candidate_media_title || 'Unknown')}</span>
-                <span class="dim mono">${fmtDate(r.created_at)}</span>
+                <span class="dim mono">${escHtml(fmtRelativeDate(r.created_at))}</span>
               </div>
               <div class="mono" style="font-size:13px; word-break:break-all;">${escHtml(r.raw_release_title)}</div>
               ${actionErrorPill('review-' + r.id)}
@@ -2049,8 +2073,8 @@
       }).join('') || '<div class="list-row"><span class="dim">Review queue is empty.</span></div>';
       return `
         <div class="view-stack">
-          <div class="card"><span class="dim">Low-confidence fuzzy title matches from the local ONNX embedding model plus the token-overlap gate. Approving sends the release to qBittorrent.</span></div>
-          <div class="boxed-list">${rows}</div>
+          <div><h2 class="view-heading">Review queue</h2><p class="view-description">These releases need a second look. Approving sends the release to your download client.</p></div>
+          <div>${rows}</div>
         </div>`;
     }
     async function resolveReview(id, approve) {
@@ -2070,20 +2094,33 @@
     function renderStuck() {
       if (viewIsLoading('stuck')) return skeletonRows(4, 'Loading stuck diagnostics...');
       const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
-      const stalled = (s.stalled_grabs || []).map(g => `
-        <div class="list-row clickable" tabindex="0" role="button" data-open-episode="${g.media_item_id}" data-open-episode-id="${g.episode_id == null ? '' : g.episode_id}" aria-label="Open ${escHtml(g.media_title)} details" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">
-          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}${g.episode_id && g.season_number != null ? ' <span class="mono dim">S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
-          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
-            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">${g.episode_id ? 'Open episode \u2192' : 'Open \u2192'}</span>
+      const stalled = (s.stalled_grabs || []).map(g => {
+        const title = escHtml(g.media_title);
+        const epSuffix = g.episode_id && g.season_number != null ? ' S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') : '';
+        const openerId = 'stuck-pick-stalled-' + g.release_id;
+        return `
+        <article class="card list-row stuck-item">
+          <div style="min-width:0;"><div style="font-weight:700;">${title}${epSuffix ? ' <span class="mono dim">' + epSuffix.trim() + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
+          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">
+            <span class="pill-badge pill-warn">${escHtml(fmtRelativeDate(g.grabbed_at))}</span>
+            <button id="${openerId}" class="btn secondary suggested-action" aria-label="Pick a release for ${title}${escHtml(epSuffix)}" onclick="openEpisodePicker(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id}, this.id)">Pick release</button>
+            <button class="btn secondary" aria-label="Open details for ${title}${escHtml(epSuffix)}" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">Open item</button>
           </div>
-        </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
-      const maxed = (s.maxed_out_search_targets || []).map(t => `
-        <div class="list-row clickable" tabindex="0" role="button" data-open-picker="${t.media_item_id}" data-open-episode-id="${t.episode_id == null ? '' : t.episode_id}" aria-label="Open release picker for ${escHtml(t.media_title)}" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id})">
-          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">${t.episode_id && t.season_number != null ? 'S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
+        </article>`;
+      }).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
+      const maxed = (s.maxed_out_search_targets || []).map(t => {
+        const title = escHtml(t.media_title);
+        const epSuffix = t.episode_id && t.season_number != null ? ' S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') : '';
+        const openerId = 'stuck-pick-maxed-' + t.media_item_id + '-' + (t.episode_id == null ? 'movie' : t.episode_id);
+        return `
+        <article class="card list-row stuck-item">
+          <div><div style="font-weight:700;">${title}</div><div class="dim mono">${epSuffix ? epSuffix.trim() + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm);">
-            <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><span class="dim">Pick Release \u2192</span>
+            <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span>
+            <button id="${openerId}" class="btn secondary suggested-action" aria-label="Pick a release for ${title}${escHtml(epSuffix)}" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id}, this.id)">Pick release</button>
           </div>
-        </div>`).join('') || '<div class="list-row"><span class="dim">No targets at max search backoff.</span></div>';
+        </article>`;
+      }).join('') || '<div class="list-row"><span class="dim">No targets at max search backoff.</span></div>';
       return `
         <div class="view-stack">
           <div class="stats-grid">
@@ -2092,11 +2129,11 @@
             <div class="stat-card"><span class="stat-label">Pending Review Queue</span><span class="stat-value">${s.review_queue_depth || 0}</span></div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to the episode</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Use Pick release to compare releases, or Open item to view the episode</span></div>
             ${stalled}
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open the release picker for the episode</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Use Pick release to choose a release</span></div>
             ${maxed}
           </div>
         </div>`;
@@ -2105,14 +2142,22 @@
     // ---------------------------------------------------------------------
     // History
     // ---------------------------------------------------------------------
+    function historyMatchesFilter(release, filter) {
+      if (filter === 'all') return true;
+      if (filter === 'downloading') return release.status === 'grabbed' || release.status === 'downloading';
+      return release.status === filter;
+    }
+    function historyStatusLabel(status) {
+      return status === 'grabbed' ? 'Downloading' : status;
+    }
     function renderHistory() {
       if (viewIsLoading('history')) return skeletonRows(6, 'Loading grab history...');
-      const rows = state.releases.map(r => {
+      const rows = state.releases.filter(r => historyMatchesFilter(r, state.historyFilter)).map(r => {
         const cls = r.status === 'imported' || r.status === 'upgraded' ? 'pill-ok' : r.status === 'failed' ? 'pill-err' : 'pill-warn';
         return `
-          <div class="list-row">
+          <div class="card list-row history-item">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              <span class="pill-badge ${cls}">${escHtml(r.status)}</span>
+              <span class="pill-badge ${cls}">${escHtml(historyStatusLabel(r.status))}</span>
               <div style="min-width:0;">
                 <div style="font-weight:700;">${escHtml(r.media_title)}</div>
                 <div class="mono dim" style="word-break:break-all;">${escHtml(r.raw_title)}</div>
@@ -2120,16 +2165,19 @@
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;">
               <span class="pill-badge pill-accent mono">score ${Number(r.score || 0).toFixed(1)}</span>
-              <span class="dim mono">${fmtDate(r.grabbed_at)}</span>
+              <span class="dim mono">${escHtml(fmtRelativeDate(r.grabbed_at))}</span>
             </div>
           </div>`;
       }).join('') || '<div class="list-row"><span class="dim">No releases yet.</span></div>';
       return `
         <div class="view-stack">
-          <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Recent Releases</span><span class="dim">Latest 200 releases</span></div>
-            ${rows}
+          <div class="toolbar">
+            <div><h2 class="view-heading">Grab history</h2><p class="view-description">Latest 200 releases</p></div>
+            <div class="toolbar-group" aria-label="Filter grab history">
+              ${[['all', 'All'], ['imported','Imported'], ['upgraded','Upgraded'], ['downloading','Downloading'], ['failed','Failed']].map(([key, label]) => `<button class="chip ${state.historyFilter === key ? 'active' : ''}" data-history-filter="${key}" aria-pressed="${state.historyFilter === key}" onclick="state.historyFilter='${key}'; render();">${label}</button>`).join('')}
+            </div>
           </div>
+          <div>${rows}</div>
         </div>`;
     }
 
@@ -2150,6 +2198,7 @@
         ? '<span class="pill-badge pill-muted">Status unknown</span>'
         : h.search_halted
           ? '<span class="pill-badge pill-warn">Search halted (max backoff)</span>'
+          : !cycles.some(([, cycle]) => cycle) ? '<span class="pill-badge pill-muted">No cycles have run yet</span>'
           : anyCycleFail
             ? '<span class="pill-badge pill-err">A cycle failed</span>'
             : '<span class="pill-badge pill-ok">Healthy</span>';
@@ -2165,18 +2214,13 @@
       ] : [];
       return `
         <div class="view-stack">
-          <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);">
-              <span style="font-weight:700;">Background Pipeline Cycles</span>
-              ${cyclePill}
-            </div>
+          <div class="toolbar"><div><h2 class="view-heading">Health</h2><p class="view-description">Background work and library files that need attention.</p></div>${cyclePill}</div>
+          <div class="cycle-grid">
             ${cycles.map(([name, c]) => `
-              <div class="list-row">
-                <div><div style="font-weight:700;">${name}</div><div class="dim mono">${c ? escHtml(fmtCycleDetail(c.detail)) : 'not run yet'}</div></div>
-                <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
-                  <span class="dim mono">${c ? fmtDate(c.at) : ''}</span>
-                  <span class="pill-badge ${!c ? 'pill-muted' : c.ok ? 'pill-ok' : 'pill-err'}">${!c ? 'N/A' : c.ok ? 'OK' : 'FAIL'}</span>
-                </div>
+              <div class="card cycle-card">
+                <strong>${name}</strong>
+                <span class="pill-badge ${!c ? 'pill-muted' : c.ok ? 'pill-ok' : 'pill-err'}">${!c ? 'Not run yet' : c.ok ? 'Succeeded' : 'Failed'}</span>
+                ${c ? `<span class="dim">${escHtml(fmtRelativeDate(c.at))}</span><span class="dim">${escHtml(fmtCycleDetail(c.detail))}</span>` : ''}
               </div>`).join('')}
           </div>
           ${s ? `
@@ -2361,8 +2405,15 @@
         </div>`;
     }
     function openProfile(id) {
-      state.profileDetailId = id;
-      state.profileDetail = state.profiles.find(p => p.id === id) || null;
+      const target = state.profiles.find(p => p.id === Number(id));
+      if (!target || state.profileDetail?.id === target.id) return;
+      if (profileDirty()) {
+        setStatus('Save or discard your changes before switching profiles.');
+        document.getElementById('profile-back-btn')?.focus();
+        return;
+      }
+      state.profileDetailId = target.id;
+      state.profileDetail = { ...target, weights: { ...target.weights } };
       state.profileSavedWeights = state.profileDetail ? Object.assign({}, state.profileDetail.weights) : null;
       state.profileWeightsDirty = false;
       state.profileConfirmReset = false;
@@ -2399,16 +2450,16 @@
         const value = p.weights[key] == null ? 0 : p.weights[key];
         const disabled = p.kind === 'tv' && key === 'hdr';
         return `
-          <div class="list-row">
-            <div style="min-width:220px;">
+          <div class="list-row weight-row">
+            <div>
               <div style="font-weight:700;">${label}</div>
               <div class="dim">${hint}</div>
             </div>
-            <div style="display:flex; align-items:center; gap:var(--space-md);">
+            <div class="weight-controls">
               <input type="range" min="0" max="${WEIGHT_MAX}" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
-                oninput="setWeight('${key}', this.value, this);" style="accent-color:var(--accent); width:180px;" />
+                oninput="setWeight('${key}', this.value, this);" />
               <input type="number" min="0" max="${WEIGHT_MAX}" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
-                class="input mono" style="width:84px; text-align:right; padding:4px 8px;"
+                class="input mono"
                 onchange="setWeight('${key}', this.value, this);" />
             </div>
           </div>`;
@@ -2423,6 +2474,11 @@
             </div>
           </div>
           ${actionErrorPill('save-weights')}
+          <div class="profile-layout">
+          <nav class="card profile-rail" aria-label="Quality profiles">
+            ${state.profiles.map(profile => `<button class="btn ${profile.id === p.id ? 'suggested-action' : ''}" ${profile.id === p.id ? 'aria-current="true"' : ''} onclick="openProfile(${profile.id})">${escHtml(profile.name)}</button>`).join('')}
+          </nav>
+          <div class="view-stack">
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);">
               <span style="font-weight:700;">${escHtml(p.name)}: Scoring Weights <span class="pill-badge pill-warn profile-dirty-pill" style="display:${dirty ? '' : 'none'};">Unsaved changes</span></span>
@@ -2436,6 +2492,8 @@
               <span class="dim">saved score \u2192 current score, fixed examples spanning the axes</span>
             </div>
             <div id="profile-preview">${profilePreviewRows()}</div>
+          </div>
+          </div>
           </div>
         </div>`;
     }
@@ -2485,24 +2543,7 @@
         else if (inInput) document.activeElement.blur();
         return;
       }
-      // Keep Tab inside an open modal.
-      if (e.key === 'Tab') {
-        const modal = document.querySelector('.modal-backdrop.open .modal');
-        if (modal) {
-          const focusables = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href]'))
-            .filter(el => !el.disabled && el.offsetParent !== null);
-          if (focusables.length) {
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault(); last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault(); first.focus();
-            }
-          }
-          return;
-        }
-      }
+      if (trapDialogTab(e, document.querySelector('.modal-backdrop.open'))) return;
       // Tablist arrow navigation with automatic activation (ARR-48).
       const focused = document.activeElement;
       if (focused && focused.classList && focused.classList.contains('nav-item') &&
