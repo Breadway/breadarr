@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn quality_profile_editor_unifies_ranges_tracks_dirty_and_previews() {
         // One shared range for slider and number on every row.
-        assert_eq!(occurrences(&ADMIN_TEMPLATE, "max=\"${WEIGHT_MAX}\""), 2);
+        assert_eq!(occurrences(ADMIN_TEMPLATE, "max=\"${WEIGHT_MAX}\""), 2);
         assert!(!ADMIN_TEMPLATE.contains("max=\"6\""));
         assert!(ADMIN_TEMPLATE.contains("const WEIGHT_MAX = 20;"));
         // Dirty state against the saved snapshot, with a Back guard and a
