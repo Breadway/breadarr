@@ -763,33 +763,24 @@
        typing in the library filter does not flood the Back stack. */
     let applyingRoute = false;
 
-    function currentRouteHash() {
-      if (state.tab === 'library' && state.detailId) return '#/library/' + state.detailId;
-      if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
-        return '#/profiles/' + (state.profileDetailId || state.profileDetail.id);
-      }
+    function writeHash(push) {
       const params = new URLSearchParams();
-      if (state.tab === 'library') {
+      let path = state.tab;
+      if (state.tab === 'library' && state.detailId) path += '/' + state.detailId;
+      else if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
+        path += '/' + (state.profileDetailId || state.profileDetail.id);
+      } else if (state.tab === 'library') {
         if (state.libraryFilter !== 'all') params.set('f', state.libraryFilter);
         if (state.librarySort !== 'title') params.set('sort', state.librarySort);
         if (state.libraryQuery) params.set('q', state.libraryQuery);
       }
       if (state.tab === 'requests' && state.requestsFilter !== 'all') params.set('f', state.requestsFilter);
-      const qs = params.toString();
-      return '#/' + state.tab + (qs ? '?' + qs : '');
-    }
-
-    function writeHash(push) {
-      const h = currentRouteHash();
-      if (location.hash === h) return;
-      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+      if (state.tab === 'add' && state.addQuery) params.set('q', state.addQuery);
+      writeHashRoute(path, params, push);
     }
 
     function parseRouteHash() {
-      const raw = (location.hash || '').replace(/^#\/?/, '');
-      const qmark = raw.indexOf('?');
-      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
-      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
+      const { path, params } = readHashRoute();
       const parts = path.split('/').filter(Boolean);
       const tab = Object.prototype.hasOwnProperty.call(TAB_TITLES, parts[0]) ? parts[0] : 'library';
       let detailId = null;
@@ -816,6 +807,15 @@
 
     function applyRouteFromHash(isBoot) {
       const route = parseRouteHash();
+      closeCandidates();
+      if (route.tab === 'add') {
+        clearTimeout(addSearchTimer);
+        addSearchSeq += 1;
+        state.addQuery = (route.params.get('q') || '').slice(0, 200);
+        state.addResults = [];
+        state.addError = '';
+        state.addLoading = false;
+      }
       applyingRoute = true;
       try {
         applyFilterParams(route);
@@ -839,9 +839,10 @@
         applyingRoute = false;
       }
       writeHash(false);
+      if (route.tab === 'add' && state.addQuery.trim()) runAddSearch();
     }
 
-    window.addEventListener('popstate', () => applyRouteFromHash(false));
+    window.addEventListener('hashchange', () => applyRouteFromHash(false));
 
     function setLibraryFilter(f) { state.libraryFilter = f; render(); writeHash(false); }
     function setLibrarySort(v) { state.librarySort = v; render(); writeHash(false); }
@@ -1681,11 +1682,13 @@
     }
     function onAddSearchInput(value) {
       state.addQuery = value;
+      writeHash(false);
       clearTimeout(addSearchTimer);
       addSearchSeq += 1;
       if (!value.trim()) {
         state.addResults = [];
         state.addError = '';
+        state.addLoading = false;
         render();
         focusInput('add-search-input');
         return;
@@ -1702,6 +1705,8 @@
       state.addQuery = '';
       state.addResults = [];
       state.addError = '';
+      state.addLoading = false;
+      writeHash(false);
       render();
       focusInput('add-search-input');
     }
@@ -1744,7 +1749,7 @@
         if (seq === addSearchSeq) {
           state.addLoading = false;
           render();
-          focusInput('add-search-input');
+          if (state.tab === 'add') focusInput('add-search-input');
         }
       }
     }
@@ -1764,6 +1769,7 @@
         addSearchSeq += 1;
         state.addQuery = '';
         state.addResults = [];
+        if (state.tab === 'add') writeHash(false);
       }, { success: 'added ' + r.title, errorPrefix: 'add failed: ' });
     }
 

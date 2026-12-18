@@ -257,29 +257,19 @@
        entry; filter and query tweaks replace it. */
     let applyingRoute = false;
 
-    function currentPortalHash() {
+    function writePortalHash(push) {
       const params = new URLSearchParams();
       if (state.portalTab === 'discover') {
         if (state.searchQuery) params.set('q', state.searchQuery);
       } else if (state.statusFilter !== 'all') {
         params.set('f', state.statusFilter);
       }
-      const qs = params.toString();
-      return '#/' + state.portalTab + (qs ? '?' + qs : '');
-    }
-
-    function writePortalHash(push) {
-      const h = currentPortalHash();
-      if (location.hash === h) return;
-      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+      writeHashRoute(state.portalTab === 'shared' ? 'feed' : state.portalTab, params, push);
     }
 
     function parsePortalRoute() {
-      const raw = (location.hash || '').replace(/^#\/?/, '');
-      const qmark = raw.indexOf('?');
-      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
-      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
-      const tab = ['requests', 'discover', 'shared'].includes(path) ? path : 'requests';
+      const { path, params } = readHashRoute();
+      const tab = ['feed', 'shared'].includes(path) ? 'shared' : path === 'discover' ? 'discover' : 'requests';
       const f = params.get('f');
       const statusFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
       return { tab, statusFilter, query: (params.get('q') || '').slice(0, 200) };
@@ -287,6 +277,11 @@
 
     function applyRouteFromHash(fetch) {
       const route = parsePortalRoute();
+      closeRequestModal();
+      clearTimeout(searchDebounce);
+      searchSeq += 1;
+      state.searchLoading = false;
+      state.searchResults = [];
       applyingRoute = true;
       try {
         state.portalTab = route.tab;
@@ -304,12 +299,14 @@
       return route;
     }
 
-    window.addEventListener('popstate', () => applyRouteFromHash(true));
+    window.addEventListener('hashchange', () => applyRouteFromHash(true));
 
     function goPortalTab(tab) {
+      if (state.portalTab === tab) return;
       state.portalTab = tab;
       render();
       if (!applyingRoute) writePortalHash(true);
+      if (tab === 'discover' && state.searchQuery) submitSearch();
     }
 
     function setStatusFilter(f) {

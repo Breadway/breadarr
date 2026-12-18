@@ -113,6 +113,21 @@ function fmtRelativeDate(s, now = Date.now()) {
   return new Date(then).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function readHashRoute(hash = location.hash) {
+  const raw = hash.replace(/^#\/?/, '');
+  const separator = raw.indexOf('?');
+  return {
+    path: separator < 0 ? raw : raw.slice(0, separator),
+    params: new URLSearchParams(separator < 0 ? '' : raw.slice(separator + 1))
+  };
+}
+
+function writeHashRoute(path, params, push) {
+  const query = params.toString();
+  const hash = '#/' + path + (query ? '?' + query : '');
+  if (hash !== location.hash) history[push ? 'pushState' : 'replaceState'](null, '', hash);
+}
+
 const dialogOpeners = new WeakMap();
 const dialogControls = 'button, input, select, textarea, a[href]';
 
