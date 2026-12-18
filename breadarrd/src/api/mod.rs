@@ -125,6 +125,10 @@ pub enum BackgroundRequest {
         raw_title: String,
         link: String,
         guid: String,
+        override_gate: bool,
+        rejected_reason: Option<String>,
+        seeders: Option<u32>,
+        size_bytes: Option<u64>,
         reply: tokio::sync::oneshot::Sender<anyhow::Result<()>>,
     },
 }
