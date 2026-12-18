@@ -108,6 +108,19 @@
     /* Phone layout: the portal is mostly stacked cards already, so this
        mainly tightens spacing, grows touch targets, and turns modals into
        bottom sheets. */
+    /* Visible keyboard focus (ARR-48): buttons, links, chips, switches,
+       and clickable rows get a consistent accent ring. */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .list-row.clickable:focus-visible { outline-offset: -2px; }
+    button.pill-badge { border: none; cursor: pointer; font-family: inherit; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px;
+      padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
     @media (max-width: 900px) {
       .portal-header { padding: var(--space-sm) var(--space-md); }
       .portal-header-inner { gap: var(--space-sm); }
@@ -155,7 +168,7 @@
   <div id="root"><div class="auth-screen"><div class="auth-card"><span class="dim">Loading...</span></div></div></div>
 
   <div class="modal-backdrop" id="request-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="req-modal-title">
       <div class="modal-header">
         <div>
           <div style="font-weight:700; font-size:16px;" id="req-modal-title">Request</div>
@@ -167,7 +180,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     'use strict';
@@ -231,11 +244,37 @@
       actionError: '',
       modalOpener: null,
       requestTarget: null,
+      requestScopeMode: 'all',
+      requestSeason: 1,
+      // Destructive-action patterns (ARR-54): cancel and disapprove use
+      // inline card editors instead of native dialogs, pending flags
+      // disable their buttons, and failures render on the card itself.
+      confirmCancelId: null,
+      disapproveTargetId: null,
+      disapproveDraft: '',
+      pendingActions: {},
+      cardErrors: {},
       requestSeasons: [],
       requestSeasonsLoading: false,
       requestSeasonsError: '',
       requestSelectedSeasons: []
     };
+
+    function isPending(key) {
+      return !!state.pendingActions[key];
+    }
+    function pendingAttrs(key) {
+      return isPending(key) ? ' disabled aria-busy="true"' : '';
+    }
+    function busyLabel(key, busy, normal) {
+      return isPending(key) ? busy : normal;
+    }
+    function cardErrorPill(id) {
+      const msg = state.cardErrors[id];
+      return msg
+        ? `<div class="pill-badge pill-err" style="align-self:flex-start; white-space:normal;">${escHtml(msg)}</div>`
+        : '';
+    }
 
     let pollTimer = null;
 
@@ -341,6 +380,10 @@
         // and the request modal are the two places that would lose focus.
         if (state.portalTab === 'discover') return;
         if (document.querySelector('.modal-backdrop.open')) return;
+        // An armed cancel confirm, an open disapprove editor, or a
+        // pending action must survive the poll untouched (ARR-54).
+        if (state.confirmCancelId || state.disapproveTargetId) return;
+        if (Object.keys(state.pendingActions).length) return;
         try {
           await refreshRequests();
         } catch (_) { /* transient: next tick retries */ }
@@ -411,6 +454,11 @@
       state.currentUser = null;
       state.myRequests = [];
       state.feedRequests = [];
+      state.confirmCancelId = null;
+      state.disapproveTargetId = null;
+      state.disapproveDraft = '';
+      state.pendingActions = {};
+      state.cardErrors = {};
       render();
     }
 
@@ -419,7 +467,7 @@
     // ---------------------------------------------------------------------
     function themeSwatches() {
       return Object.entries(PALETTES).map(([k, p]) =>
-        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}"></button>`
+        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}" aria-label="${p.label} accent" aria-pressed="${currentPalette === k}"></button>`
       ).join('');
     }
 
@@ -435,12 +483,12 @@
               </div>
             </div>
             <div class="form-field">
-              <label class="dim">Jellyfin Username</label>
+              <label class="dim" for="login-user">Jellyfin Username</label>
               <input id="login-user" class="input" placeholder="e.g. maya" autocomplete="username" name="username"
                 oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" autofocus />
             </div>
             <div class="form-field">
-              <label class="dim">Password</label>
+              <label class="dim" for="login-pass">Password</label>
               <input id="login-pass" class="input" type="password" placeholder="Jellyfin password" autocomplete="current-password" name="password"
                 oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" />
             </div>
@@ -511,7 +559,7 @@
               ${d.seeders != null ? `<span class="dim">${d.seeders} seeders</span>` : ''}
             </div>
           </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+          <div class="progress-track" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="progress-fill" style="width:${pct}%;"></div></div>
         </div>
       `;
     }
@@ -521,6 +569,24 @@
       const canCancel = personal && r.status === 'pending' && state.currentUser &&
         r.username === state.currentUser.username;
       const canModerate = state.currentUser && state.currentUser.is_admin && r.status === 'pending';
+      const approveBusy = isPending('approve-' + r.id);
+      const disapproveBusy = isPending('disapprove-' + r.id);
+      const cancelBusy = isPending('cancel-' + r.id);
+      const cancelConfirm = state.confirmCancelId === r.id ? `
+          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap; padding:var(--space-sm) var(--space-md); border:1px solid var(--status-err); border-radius:var(--radius-secondary);">
+            <span style="font-weight:700;">Cancel this request?</span>
+            <span class="dim">It leaves the approval queue immediately.</span>
+            <button class="btn destructive-action secondary"${pendingAttrs('cancel-' + r.id)} onclick="cancelRequest(${r.id})">${busyLabel('cancel-' + r.id, 'Cancelling...', 'Yes, cancel request')}</button>
+            <button class="btn secondary" onclick="state.confirmCancelId=null; render();">Keep request</button>
+          </div>` : '';
+      const disapproveEditor = state.disapproveTargetId === r.id ? `
+          <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap; align-items:center;">
+            <input id="disapprove-reason-input" class="input compact" style="flex:1; min-width:220px;" placeholder="Reason shown to @${escHtml(r.username)} (optional)..."
+              value="${escHtml(state.disapproveDraft || '')}"
+              oninput="state.disapproveDraft=this.value" onkeydown="if(event.key==='Enter') confirmDisapprove(${r.id})" />
+            <button class="btn destructive-action secondary"${pendingAttrs('disapprove-' + r.id)} onclick="confirmDisapprove(${r.id})">${busyLabel('disapprove-' + r.id, 'Disapproving...', 'Confirm Disapprove')}</button>
+            <button class="btn secondary" onclick="state.disapproveTargetId=null; state.disapproveDraft=''; render();">Cancel</button>
+          </div>` : '';
       return `
         <div class="request-card">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:var(--space-md); flex-wrap:wrap;">
@@ -538,11 +604,14 @@
               </div>
             </div>
             <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">
-              ${canCancel ? `<button class="btn secondary" onclick="cancelRequest(${r.id})">Cancel Request</button>` : ''}
-              ${canModerate ? `<button class="btn suggested-action secondary" onclick="approveRequest(${r.id})">Approve</button>
-                               <button class="btn destructive-action secondary" onclick="disapproveRequest(${r.id})">Disapprove</button>` : ''}
+              ${canCancel && state.confirmCancelId !== r.id ? `<button class="btn secondary"${cancelBusy ? ' disabled' : ''} onclick="state.confirmCancelId=${r.id}; render();">Cancel Request</button>` : ''}
+              ${canModerate ? `<button class="btn suggested-action secondary"${approveBusy || disapproveBusy ? ' disabled aria-busy="true"' : ''} onclick="approveRequest(${r.id})">${busyLabel('approve-' + r.id, 'Approving...', 'Approve')}</button>
+                               <button class="btn destructive-action secondary"${approveBusy || disapproveBusy ? ' disabled' : ''} onclick="disapproveRequest(${r.id})">Disapprove</button>` : ''}
             </div>
           </div>
+          ${cardErrorPill(r.id)}
+          ${cancelConfirm}
+          ${disapproveEditor}
           ${downloadBlock(r)}
           ${qualityStrip(r.quality)}
           ${r.release_raw_title ? `<div class="dim mono" style="word-break:break-all;">Grabbed: ${escHtml(r.release_raw_title)}${r.release_score != null ? ' &middot; score ' + Number(r.release_score).toFixed(1) : ''}</div>` : ''}
@@ -608,7 +677,7 @@
       return `
         <div class="card">
           <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-            <input id="discover-search" class="input" style="flex:1; min-width:240px;"
+            <input id="discover-search" class="input" style="flex:1; min-width:240px;" aria-label="Search catalog"
               placeholder="Search TV shows, anime, and movies to request..."
               value="${escHtml(state.searchQuery)}"
               oninput="onSearchInput(this.value)"
@@ -621,6 +690,23 @@
         </div>
         <div class="discover-grid">${cards}</div>
       `;
+    }
+
+    // Tablist arrow navigation with automatic activation (ARR-48).
+    function portalTabKeys(e) {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+      const order = ['requests', 'discover', 'shared'];
+      const idx = order.indexOf(state.portalTab);
+      let next = null;
+      if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length];
+      else if (e.key === 'ArrowLeft') next = order[(idx - 1 + order.length) % order.length];
+      else if (e.key === 'Home') next = order[0];
+      else if (e.key === 'End') next = order[order.length - 1];
+      if (!next) return;
+      e.preventDefault();
+      goPortalTab(next);
+      const tabEl = document.getElementById('portal-tab-' + next);
+      if (tabEl) tabEl.focus();
     }
 
     function renderPortal() {
@@ -641,10 +727,10 @@
                   <div class="dim mono" style="margin-top:-2px;">Jellyfin Media Portal</div>
                 </div>
               </div>
-              <nav class="portal-nav">
-                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" onclick="goPortalTab('requests')">My Requests</button>
-                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" onclick="goPortalTab('discover')">Discover &amp; Request</button>
-                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" onclick="goPortalTab('shared')">Household Feed</button>
+              <nav class="portal-nav" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
+                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" id="portal-tab-requests" role="tab" aria-selected="${state.portalTab === 'requests'}" aria-controls="portal-main" tabindex="${state.portalTab === 'requests' ? '0' : '-1'}" onclick="goPortalTab('requests')">My Requests</button>
+                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" id="portal-tab-discover" role="tab" aria-selected="${state.portalTab === 'discover'}" aria-controls="portal-main" tabindex="${state.portalTab === 'discover' ? '0' : '-1'}" onclick="goPortalTab('discover')">Discover &amp; Request</button>
+                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" id="portal-tab-shared" role="tab" aria-selected="${state.portalTab === 'shared'}" aria-controls="portal-main" tabindex="${state.portalTab === 'shared' ? '0' : '-1'}" onclick="goPortalTab('shared')">Household Feed</button>
               </nav>
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
@@ -655,7 +741,7 @@
             </div>
           </div>
         </header>
-        <main class="portal-main">
+        <main class="portal-main" id="portal-main" role="tabpanel" aria-labelledby="portal-tab-${state.portalTab}">
           ${state.lastError ? `<div class="pill-badge pill-err" style="width:100%; padding:8px 12px;">${escHtml(state.lastError)}</div>` : ''}
           ${state.actionError ? `
             <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
@@ -675,32 +761,83 @@
     // Actions
     // ---------------------------------------------------------------------
     async function cancelRequest(id) {
-      if (!confirm('Cancel this request?')) return;
+      const key = 'cancel-' + id;
+      if (isPending(key)) return;
+      state.pendingActions[key] = true;
+      delete state.cardErrors[id];
+      render();
       try {
         await api('/requests/' + id + '/cancel', { method: 'POST' });
         state.actionError = '';
+        delete state.cardErrors[id];
+        state.confirmCancelId = null;
         toast('Request cancelled');
+        delete state.pendingActions[key];
         await refreshRequests();
-      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+      } catch (e) {
+        state.actionError = e.message;
+        state.cardErrors[id] = 'Cancel failed: ' + e.message;
+        toast(e.message, true);
+        delete state.pendingActions[key];
+        render();
+      }
     }
 
     async function approveRequest(id) {
+      const key = 'approve-' + id;
+      if (isPending(key)) return;
+      state.pendingActions[key] = true;
+      delete state.cardErrors[id];
+      render();
       try {
         await api('/requests/' + id + '/approve', { method: 'POST' });
         state.actionError = '';
+        delete state.cardErrors[id];
         toast('Approved: added to the library and search dispatched');
+        delete state.pendingActions[key];
         await refreshRequests();
-      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+      } catch (e) {
+        state.actionError = e.message;
+        state.cardErrors[id] = 'Approve failed: ' + e.message;
+        toast(e.message, true);
+        delete state.pendingActions[key];
+        render();
+      }
     }
 
-    async function disapproveRequest(id) {
-      const reason = prompt('Reason (shown to the requester, optional):') || '';
+    function disapproveRequest(id) {
+      state.disapproveTargetId = id;
+      state.disapproveDraft = '';
+      delete state.cardErrors[id];
+      render();
+      const input = document.getElementById('disapprove-reason-input');
+      if (input) input.focus();
+    }
+
+    async function confirmDisapprove(id) {
+      const key = 'disapprove-' + id;
+      if (isPending(key)) return;
+      const reason = state.disapproveDraft || '';
+      state.pendingActions[key] = true;
+      delete state.cardErrors[id];
+      render();
       try {
         await api('/requests/' + id + '/disapprove', { method: 'POST', body: { reason } });
         state.actionError = '';
+        delete state.cardErrors[id];
+        state.disapproveTargetId = null;
+        state.disapproveDraft = '';
         toast('Request disapproved');
+        delete state.pendingActions[key];
         await refreshRequests();
-      } catch (e) { state.actionError = e.message; toast(e.message, true); render(); }
+      } catch (e) {
+        // The editor stays open with its draft intact for a retry.
+        state.actionError = e.message;
+        state.cardErrors[id] = 'Disapprove failed: ' + e.message;
+        toast(e.message, true);
+        delete state.pendingActions[key];
+        render();
+      }
     }
 
     let searchDebounce = null;
@@ -933,8 +1070,8 @@
       document.getElementById('req-modal-body').innerHTML = `
         ${seasonPicker}
         <div class="form-field">
-          <label class="dim">Optional note for the admin</label>
-          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." />
+          <label class="dim" for="req-note">Optional note for the admin</label>
+          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." autocomplete="off" />
         </div>
         <div class="dim">
           Once approved, breadarr grabs the best-scoring release automatically. This page shows approval state, live download speed, and the quality that was grabbed.
