@@ -327,6 +327,10 @@ pub struct MediaRequestSummary {
     pub title: String,
     pub year: Option<i64>,
     pub scope: String,
+    /// Every season this request covers, for a series request. Empty for a
+    /// movie or an explicit all seasons request.
+    #[serde(default)]
+    pub season_numbers: Vec<i64>,
     pub note: Option<String>,
     pub status: String,
     pub admin_note: Option<String>,
@@ -385,14 +389,31 @@ pub struct CreateMediaRequest {
     pub title: String,
     pub year: Option<i64>,
     pub scope: String,
-    /// `None` for a movie or an all-seasons request.
+    /// `None` for a movie or an all-seasons request. Kept for single
+    /// season requests from older clients.
     pub season_number: Option<i64>,
+    /// Every selected season for a series request. Empty means a movie or
+    /// an explicit all seasons request. When non-empty it takes
+    /// precedence over `season_number`.
+    #[serde(default)]
+    pub season_numbers: Vec<i64>,
     pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DisapproveMediaRequest {
     pub reason: Option<String>,
+}
+
+/// One regular season of a series in the catalog, with its episode count
+/// and aired date range: fed by TVDB episode metadata so the portal
+/// request modal can offer real seasons instead of a bare number input.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PortalSeasonSummary {
+    pub season_number: i64,
+    pub episode_count: i64,
+    pub first_air_date: Option<String>,
+    pub latest_air_date: Option<String>,
 }
 
 /// One catalog hit for the portal's "Discover & Request" search, merged

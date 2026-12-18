@@ -394,6 +394,7 @@ pub fn router(state: AppState) -> Router {
     let user_api = Router::new()
         .route("/portal/auth/me", get(routes::portal::me))
         .route("/portal/search", get(routes::portal::search_catalog))
+        .route("/portal/seasons", get(routes::portal::seasons))
         .route(
             "/requests",
             get(routes::requests::list).post(routes::requests::create),

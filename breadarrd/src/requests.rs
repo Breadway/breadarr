@@ -35,6 +35,7 @@ pub struct MediaRequestRow {
     pub year: Option<i64>,
     pub scope: String,
     pub season_number: Option<i64>,
+    pub season_numbers: Vec<i64>,
     pub note: Option<String>,
     pub status: String,
     pub media_item_id: Option<i64>,
@@ -67,7 +68,49 @@ fn now() -> String {
     chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()
 }
 
+/// Comma separated season list stored in `media_request.season_numbers`.
+/// Empty text and missing values both mean no specific seasons (a movie
+/// or an explicit all seasons request). Legacy rows written before the
+/// column existed have NULL here and fall back to `season_number`.
+fn parse_season_numbers(stored: Option<&str>) -> Vec<i64> {
+    stored
+        .map(|text| {
+            text.split(',')
+                .filter_map(|part| part.trim().parse::<i64>().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn format_season_numbers(seasons: &[i64]) -> String {
+    seasons
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The seasons a create request covers: an explicit list wins, then the
+/// legacy single season field, then no specific seasons.
+fn effective_season_numbers(req: &CreateMediaRequest) -> Vec<i64> {
+    if !req.season_numbers.is_empty() {
+        req.season_numbers.clone()
+    } else if let Some(season) = req.season_number {
+        vec![season]
+    } else {
+        Vec::new()
+    }
+}
+
 fn row_from_query(row: &rusqlite::Row<'_>) -> rusqlite::Result<MediaRequestRow> {
+    let season_number: Option<i64> = row.get(7)?;
+    let stored_seasons: Option<String> = row.get(15)?;
+    let mut season_numbers = parse_season_numbers(stored_seasons.as_deref());
+    if season_numbers.is_empty() {
+        if let Some(season) = season_number {
+            season_numbers = vec![season];
+        }
+    }
     Ok(MediaRequestRow {
         id: row.get(0)?,
         username: row.get(1)?,
@@ -76,7 +119,8 @@ fn row_from_query(row: &rusqlite::Row<'_>) -> rusqlite::Result<MediaRequestRow> 
         title: row.get(4)?,
         year: row.get(5)?,
         scope: row.get(6)?,
-        season_number: row.get(7)?,
+        season_number,
+        season_numbers,
         note: row.get(8)?,
         status: row.get(9)?,
         media_item_id: row.get(10)?,
@@ -89,7 +133,7 @@ fn row_from_query(row: &rusqlite::Row<'_>) -> rusqlite::Result<MediaRequestRow> 
 
 const REQUEST_COLUMNS: &str = "id, username, kind, external_id, title, year,
     scope, season_number, note, status, media_item_id, release_id, admin_note,
-    created_at, decided_at";
+    created_at, decided_at, season_numbers";
 
 /// Inserts a request unless it would duplicate something already owned or
 /// already being worked on. The duplicate check is deliberately global
@@ -160,11 +204,19 @@ pub fn create_request(
     }
 
     let timestamp = now();
+    let season_numbers = effective_season_numbers(req);
+    let stored_season_number = if season_numbers.len() == 1 {
+        Some(season_numbers[0])
+    } else if season_numbers.len() > 1 {
+        None
+    } else {
+        req.season_number
+    };
     conn.execute(
         "INSERT INTO media_request
             (username, jellyfin_user_id, kind, external_id, title, year, scope,
-             season_number, note, status, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10)",
+             season_number, season_numbers, note, status, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11, ?11)",
         params![
             username,
             jellyfin_user_id,
@@ -173,7 +225,8 @@ pub fn create_request(
             req.title.trim(),
             req.year,
             req.scope.trim(),
-            req.season_number,
+            stored_season_number,
+            format_season_numbers(&season_numbers),
             req.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
             timestamp,
         ],
@@ -642,6 +695,11 @@ pub fn to_summary(
         title: row.title.clone(),
         year: row.year,
         scope: row.scope.clone(),
+        season_numbers: if row.kind == "series" {
+            row.season_numbers.clone()
+        } else {
+            Vec::new()
+        },
         note: row.note.clone(),
         status: row.status.clone(),
         admin_note: row.admin_note.clone(),
@@ -675,6 +733,7 @@ mod tests {
             year: Some(2020),
             scope: "All".into(),
             season_number: None,
+            season_numbers: Vec::new(),
             note: Some("please".into()),
         }
     }
@@ -709,6 +768,38 @@ mod tests {
 
         let all = list_requests(&conn, None).unwrap();
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn multi_season_requests_round_trip_their_season_list() {
+        let conn = conn();
+        let mut req = request("series", "333", "Show");
+        req.scope = "Seasons 1, 3".into();
+        req.season_numbers = vec![1, 3];
+        let CreateRequestOutcome::Created(id) = create_request(&conn, "maya", None, &req).unwrap()
+        else {
+            panic!("expected Created");
+        };
+        let row = get_request(&conn, id).unwrap().unwrap();
+        assert_eq!(row.season_numbers, vec![1, 3]);
+        assert_eq!(row.season_number, None);
+        let summary = to_summary(&conn, &row, &[]).unwrap();
+        assert_eq!(summary.season_numbers, vec![1, 3]);
+        assert_eq!(summary.scope, "Seasons 1, 3");
+    }
+
+    #[test]
+    fn legacy_single_season_requests_read_back_as_a_one_season_list() {
+        let conn = conn();
+        let mut req = request("series", "444", "Show");
+        req.season_number = Some(2);
+        let CreateRequestOutcome::Created(id) = create_request(&conn, "maya", None, &req).unwrap()
+        else {
+            panic!("expected Created");
+        };
+        let row = get_request(&conn, id).unwrap().unwrap();
+        assert_eq!(row.season_number, Some(2));
+        assert_eq!(row.season_numbers, vec![2]);
     }
 
     #[test]
