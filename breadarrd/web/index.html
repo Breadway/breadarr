@@ -2515,10 +2515,17 @@
         return;
       }
       if (inInput) return;
-      const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];
-      if (e.key >= '1' && e.key <= '9') { switchTab(tabs[parseInt(e.key, 10) - 1]); return; }
+      // Number keys follow the sidebar order by construction (ARR-42):
+      // reading data-tab values off the nav items in DOM order keeps the
+      // keys matching the visible tab list if tabs are ever reordered.
+      const tabs = Array.from(document.querySelectorAll('.nav-item')).map(el => el.dataset.tab).filter(Boolean);
+      if (e.key >= '1' && e.key <= '9') {
+        const tab = tabs[parseInt(e.key, 10) - 1];
+        if (tab) switchTab(tab);
+        return;
+      }
       if (e.key === '?') { openHelpModal(); return; }
-      if (e.key === 'R') { refresh(); return; }
+      if (e.key === 'r' || e.key === 'R') { refresh(); return; }
       if (e.key === '/' && state.tab === 'library' && !state.detail) {
         e.preventDefault();
         document.getElementById('lib-filter-input')?.focus();

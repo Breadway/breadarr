@@ -221,6 +221,43 @@ mod tests {
     }
 
     #[test]
+    fn number_shortcuts_follow_sidebar_order_and_r_refreshes() {
+        // ARR-42: the old hardcoded array put history second while the
+        // sidebar puts Add Media second, so every number key except 1
+        // opened the wrong tab. The handler now derives the order from
+        // the nav items in DOM order, and this test also pins the
+        // sidebar order itself so a markup reorder is a conscious
+        // change to both sides at once.
+        let sidebar_order = [
+            "library",
+            "add",
+            "requests",
+            "calendar",
+            "review",
+            "stuck",
+            "history",
+            "health",
+            "profiles",
+        ];
+        let mut cursor = 0usize;
+        for tab in sidebar_order {
+            let needle = format!("data-tab=\"{tab}\"");
+            let found = ADMIN_TEMPLATE[cursor..]
+                .find(&needle)
+                .unwrap_or_else(|| panic!("sidebar tab {tab} missing or out of order"));
+            cursor += found + needle.len();
+        }
+        assert!(ADMIN_TEMPLATE.contains("document.querySelectorAll('.nav-item')"));
+        assert!(ADMIN_TEMPLATE.contains("el.dataset.tab"));
+        assert!(!ADMIN_TEMPLATE.contains(
+            "const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];"
+        ));
+        // Lowercase r must work: the help modal and the Refresh button
+        // title advertise R, which readers reasonably type without Shift.
+        assert!(ADMIN_TEMPLATE.contains("e.key === 'r' || e.key === 'R'"));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
