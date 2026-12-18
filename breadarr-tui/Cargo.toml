@@ -11,4 +11,8 @@ reqwest.workspace = true
 serde.workspace = true
 ratatui.workspace = true
 crossterm.workspace = true
+bread-utils = { git = "https://git.breadway.dev/Breadway/bread-ecosystem", tag = "v0.8.2", features = ["bread-client"] }
 chrono.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,4 +1,5 @@
 mod api;
+mod breadbug;
 mod db;
 mod importer;
 mod jellyfin;
@@ -28,6 +29,11 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    breadbug::enable(
+        "arr",
+        breadbug::normal_options(env!("CARGO_PKG_VERSION")),
+        "BREADARRD_TEST_PANIC_AFTER_TICKS",
+    );
     let config = Config::load()?;
     // ort logs its own session/hardware setup at INFO, which drowns out
     // everything else at the default level: keep it to warnings and up.
@@ -495,9 +501,13 @@ async fn background_loop(
     // than keep firing every `search_poll_interval_secs` regardless.
     let mut search_skip_ticks: u32 = 0;
     let mut search_fail_streak: u32 = 0;
+    let mut bug_tick = tokio::time::interval(std::time::Duration::from_secs(1));
 
     loop {
         tokio::select! {
+            _ = bug_tick.tick() => {
+                breadbug::tick();
+            }
             _ = grab_ticker.tick() => {
                 if !config.sources.grab_enabled {
                     continue;
