@@ -203,6 +203,24 @@ mod tests {
     }
 
     #[test]
+    fn admin_switches_render_a_knob_at_every_site() {
+        // ARR-41: role and aria-checked landed with the ARR-48
+        // accessibility pass, but the .switch-knob CSS had no markup to
+        // position, so on and off differed by fill colour alone. Every
+        // switch button template must now carry the knob span, and the
+        // checked rule must move it.
+        let switches = occurrences(ADMIN_TEMPLATE, "class=\"switch ${");
+        let knobs = occurrences(ADMIN_TEMPLATE, "<span class=\"switch-knob\"");
+        assert_eq!(switches, 4, "expected the four known switch sites");
+        assert_eq!(knobs, switches, "every switch site must render a knob");
+        assert!(ADMIN_TEMPLATE.contains(".switch.checked .switch-knob"));
+        assert!(ADMIN_TEMPLATE.contains("transform: translateX(16px)"));
+        // The portal has no switches: pin that so a future portal toggle
+        // cannot copy the knobless pattern unnoticed.
+        assert!(!PORTAL_TEMPLATE.contains("class=\"switch "));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
