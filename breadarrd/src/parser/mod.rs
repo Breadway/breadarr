@@ -334,6 +334,29 @@ mod tests {
     }
 
     #[test]
+    fn refuses_to_resolve_the_stranger_things_volume_pack_title() {
+        // ARR-20 live title: neither range pattern could see "E01 - 04"
+        // (no S prefix, bracketed), and the volume marker "- 1" was read
+        // as episode 1, so a 4-episode pack grabbed for E01 imported the
+        // largest file (E04) as E01.
+        let p =
+            parse("Stranger Things S05 Vol - 1 [ E01 - 04 ] Eng 1080p WEBRip x265 DDP 5.1 ESub");
+        assert_eq!(p.season, Some(5));
+        assert_eq!(p.episode, None);
+        assert_eq!(p.absolute_episode, None);
+    }
+
+    #[test]
+    fn a_volume_marker_number_is_not_an_episode() {
+        // "Vol - 1" is a volume number, not S05E01: with no other episode
+        // marker the episode must stay unresolved (ARR-20).
+        let p = parse("Some Show S05 Vol - 1 1080p WEBRip");
+        assert_eq!(p.season, Some(5));
+        assert_eq!(p.episode, None);
+        assert_eq!(p.absolute_episode, None);
+    }
+
+    #[test]
     fn single_episode_dash_titles_are_unaffected_by_range_detection() {
         // A genuine single episode using dash notation must still resolve
         // normally: only real ranges should be refused.
