@@ -250,10 +250,21 @@
     }
 
     @media (max-width: 640px) {
-      .page-title { font-size: 16px; }
+      .page-title { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .mobile-only { display: inline-flex; }
-      .topbar-right { width: 100%; flex-shrink: 1; }
-      .topbar-left { width: 100%; }
+      /* ARR-46: phones keep title, cycle status, Auth, Refresh and Add
+         Media. The daemon pill, the decorative Theme cycle button, the
+         keyboard shortcut help and the User Portal link collapse away
+         instead of wrapping the topbar to a second button row. Auth
+         stays reachable here because the sidebar footer holding the
+         other copy is hidden at this width. */
+      #daemon-pill { display: none; }
+      .topbar-secondary-extra, .theme-toggle { display: none; }
+      .topbar-right { width: 100%; flex-shrink: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar-right::-webkit-scrollbar { display: none; }
+      .topbar-right .btn { flex: 0 0 auto; }
+      .topbar-left { width: 100%; flex-wrap: nowrap; gap: var(--space-sm); }
+      .sidebar { padding: var(--space-xs) var(--space-sm); gap: var(--space-xs); }
       /* One horizontal nav strip instead of three stacked rows: the
          section wrappers become a single flex line via display:contents. */
       .sidebar > div:nth-child(2) {
@@ -394,11 +405,11 @@
         <span class="pill-badge pill-muted mono" id="updated-pill" title="When the visible data was last loaded">updated: never</span>
       </div>
       <div class="topbar-right">
-        <button class="btn secondary mobile-only" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
+        <button class="btn secondary mobile-only theme-toggle" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
         <button class="btn secondary mobile-only" onclick="openAuthModal()" title="API bearer token">Auth</button>
         <button class="btn secondary" id="refresh-btn" onclick="refresh()" title="Refresh (R)">Refresh</button>
-        <button class="btn secondary" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
-        <a class="btn secondary" href="/request" style="text-decoration:none;">User Portal</a>
+        <button class="btn secondary topbar-secondary-extra" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
+        <a class="btn secondary topbar-secondary-extra" href="/request" style="text-decoration:none;">User Portal</a>
         <button class="btn suggested-action" onclick="switchTab('add')">+ Add Media</button>
       </div>
     </header>
@@ -432,7 +443,7 @@
             <input type="checkbox" id="toggle-rejected" onchange="renderCandidates()" style="accent-color:var(--accent);" />
             <span>Show gate-rejected</span>
           </label>
-          <button class="btn secondary" onclick="closeCandidates()">Esc</button>
+          <button class="btn secondary modal-close" onclick="closeCandidates()" aria-label="Close candidates dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
         </div>
       </div>
       <div class="modal-body" id="candidates-body"></div>
@@ -443,7 +454,7 @@
     <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-header">
         <div style="font-weight:700; font-size:16px;" id="help-title">Keyboard Shortcuts</div>
-        <button class="btn secondary" onclick="closeHelpModal()">Esc</button>
+        <button class="btn secondary modal-close" onclick="closeHelpModal()" aria-label="Close keyboard shortcuts dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body">
         <div class="boxed-list">
@@ -466,7 +477,7 @@
     <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div class="modal-header">
         <div style="font-weight:700; font-size:16px;" id="auth-title">Daemon API Token</div>
-        <button class="btn secondary" onclick="closeAuthModal()">Esc</button>
+        <button class="btn secondary modal-close" onclick="closeAuthModal()" aria-label="Close API token dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body">
         <div class="dim">
