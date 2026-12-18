@@ -533,6 +533,27 @@
       return `<div class="quality-strip"><span class="dim" style="font-weight:700; margin-right:4px;">Quality:</span>${pills.join('')}</div>`;
     }
 
+    // Short relative age for household readers (ARR-49): "3d ago" beats a
+    // full UTC timestamp on a request card. Stored timestamps are UTC, with
+    // either a space or T separator, an optional nanosecond fraction, and
+    // an optional trailing UTC marker, so normalize to an ISO instant
+    // before parsing: Date.parse would otherwise read a bare
+    // "2026-12-15 09:31:00" as local time. Unparseable values fall back to
+    // the shared fmtDate, which strips the fraction.
+    function fmtRelativeDate(s) {
+      if (!s) return '';
+      const raw = String(s).trim();
+      const iso = raw.replace(' ', 'T').replace(/\.\d+/, '').replace(/ UTC$/, 'Z');
+      const then = Date.parse(iso);
+      if (!isFinite(then)) return fmtDate(raw);
+      const secs = Math.max(0, Math.floor((Date.now() - then) / 1000));
+      if (secs < 60) return 'just now';
+      if (secs < 3600) return Math.floor(secs / 60) + 'm ago';
+      if (secs < 86400) return Math.floor(secs / 3600) + 'h ago';
+      if (secs < 30 * 86400) return Math.floor(secs / 86400) + 'd ago';
+      return new Date(then).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
     function downloadBlock(r) {
       const d = r.download;
       if (!d) return '';
@@ -544,14 +565,15 @@
       if (d.state === 'failed') {
         return `<div class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</div>`;
       }
-      // Nothing is transferring yet (queued/searching): no meter to show.
+      // Nothing is transferring yet: no meter to show, and no raw daemon
+      // state to echo (ARR-49). The status pill above already carries the
+      // lifecycle word, so say only that the transfer has not started.
       if (pct <= 0 && !d.download_speed_bps) {
-        return `<div class="dim mono">${escHtml(d.state)}</div>`;
+        return `<div class="dim">Waiting for the download to start</div>`;
       }
       return `
         <div style="display:flex; flex-direction:column; gap:6px;">
-          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <span class="dim mono">${escHtml(d.state)}</span>
+          <div style="display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px;">
             <div class="mono" style="font-size:12px; display:flex; gap:12px; flex-wrap:wrap;">
               ${d.size_bytes ? `<span>${fmtBytes(d.downloaded_bytes)} / ${fmtBytes(d.size_bytes)} (${pct}%)</span>` : `<span>${pct}%</span>`}
               <span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span>
@@ -599,7 +621,7 @@
               </div>
               <div class="dim">
                 ${!personal ? `Requested by <span class="mono">@${escHtml(r.username)}</span> &middot; ` : ''}
-                Scope: <span class="mono">${escHtml(r.scope)}</span> &middot; ${fmtDate(r.created_at)}
+                Scope: <span class="mono">${escHtml(r.scope)}</span> &middot; <span title="${escHtml(fmtDate(r.created_at))}">${fmtRelativeDate(r.created_at)}</span>
                 ${r.note ? ' &middot; Note: &quot;' + escHtml(r.note) + '&quot;' : ''}
               </div>
             </div>
@@ -614,7 +636,6 @@
           ${disapproveEditor}
           ${downloadBlock(r)}
           ${qualityStrip(r.quality)}
-          ${r.release_raw_title ? `<div class="dim mono" style="word-break:break-all;">Grabbed: ${escHtml(r.release_raw_title)}${r.release_score != null ? ' &middot; score ' + Number(r.release_score).toFixed(1) : ''}</div>` : ''}
           ${r.admin_note ? `<div class="dim" style="${r.status === 'disapproved' ? 'color:#ff8b92;' : ''}">${r.status === 'disapproved' ? 'Reason: ' : 'Status note: '}${escHtml(r.admin_note)}</div>` : ''}
         </div>
       `;

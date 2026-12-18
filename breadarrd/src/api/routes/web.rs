@@ -184,6 +184,25 @@ mod tests {
     }
 
     #[test]
+    fn portal_cards_hide_raw_release_and_state_detail() {
+        // ARR-49: the portal must not render the grabbed release title or
+        // score, nor echo the raw download state string. The quality
+        // strip and the status pill carry the household useful version,
+        // and non-admin API responses strip the same fields server side
+        // (pinned by the route tests in api/mod.rs). The admin console
+        // keeps its Grabbed line, so the fields stay on the DTO.
+        assert!(!PORTAL_TEMPLATE.contains("release_raw_title"));
+        assert!(!PORTAL_TEMPLATE.contains("release_score"));
+        assert!(!PORTAL_TEMPLATE.contains("Grabbed:"));
+        assert!(!PORTAL_TEMPLATE.contains("${escHtml(d.state)}"));
+        assert!(PORTAL_TEMPLATE.contains("d.state === 'failed'"));
+        assert!(PORTAL_TEMPLATE.contains("function fmtRelativeDate(s)"));
+        assert!(PORTAL_TEMPLATE.contains("${fmtRelativeDate(r.created_at)}"));
+        assert!(PORTAL_TEMPLATE.contains("title=\"${escHtml(fmtDate(r.created_at))}\""));
+        assert!(ADMIN_TEMPLATE.contains("Grabbed: ${escHtml(r.release_raw_title)}"));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",

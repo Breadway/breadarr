@@ -789,5 +789,100 @@ mod tests {
                 StatusCode::UNAUTHORIZED
             );
         }
+
+        /// ARR-49 contract: a household session listing requests must not
+        /// receive the raw release title, its internal score, or the raw
+        /// download state, while an admin bearer token still does.
+        #[tokio::test]
+        async fn household_request_list_hides_release_internals() {
+            let state = test_state("0123456789abcdef", true);
+            {
+                let conn = state.conn.lock().await;
+                conn.execute(
+                    "INSERT INTO source (name, kind, base_url)
+                     VALUES ('test-source', 'rss', 'https://example.invalid')",
+                    [],
+                )
+                .unwrap();
+                let source_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO media_item (kind, title, tmdb_id, monitored, quality_profile_id, root_folder)
+                     VALUES ('movie', 'Film', 222, 1, 2, '/tmp')",
+                    [],
+                )
+                .unwrap();
+                let media_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO release (media_item_id, raw_title, source_id, guid, score, status, grabbed_at)
+                     VALUES (?1, 'Secret.Release.Title.1080p.WEB', ?2, 'guid-1', 97.25, 'upgraded', '2026-12-15 09:31:00')",
+                    rusqlite::params![media_id, source_id],
+                )
+                .unwrap();
+                let release_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO media_request (username, kind, external_id, title, scope, status, media_item_id, release_id, created_at, updated_at)
+                     VALUES ('maya', 'movie', '222', 'Film', 'Movie', 'downloading', ?1, ?2, '2026-12-15 09:31:00', '2026-12-15 09:31:00')",
+                    rusqlite::params![media_id, release_id],
+                )
+                .unwrap();
+            }
+
+            async fn body_text(state: AppState, req: HttpRequest<Body>) -> String {
+                let response = router(state).oneshot(req).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                String::from_utf8(bytes.to_vec()).unwrap()
+            }
+
+            let token = state.sessions.create("maya", None, false);
+            let cookie = format!("{SESSION_COOKIE}={token}");
+            for uri in ["/requests", "/requests/feed", "/requests/1"] {
+                let body = body_text(
+                    state.clone(),
+                    request("GET", uri, Some(&cookie), None, false),
+                )
+                .await;
+                assert!(
+                    !body.contains("Secret.Release.Title"),
+                    "household {uri} leaked the raw release title: {body}"
+                );
+                assert!(
+                    !body.contains("97.25"),
+                    "household {uri} leaked the release score: {body}"
+                );
+                assert!(
+                    !body.contains("\"upgraded\""),
+                    "household {uri} leaked the raw download state: {body}"
+                );
+                assert!(
+                    body.contains("\"release_raw_title\":null"),
+                    "household {uri} should carry a null release title: {body}"
+                );
+                assert!(
+                    body.contains("\"release_score\":null"),
+                    "household {uri} should carry a null release score: {body}"
+                );
+            }
+
+            let admin_body = body_text(
+                state.clone(),
+                request("GET", "/requests", None, Some("0123456789abcdef"), false),
+            )
+            .await;
+            assert!(
+                admin_body.contains("Secret.Release.Title"),
+                "admin list should keep the raw release title: {admin_body}"
+            );
+            assert!(
+                admin_body.contains("97.25"),
+                "admin list should keep the release score: {admin_body}"
+            );
+            assert!(
+                admin_body.contains("\"upgraded\""),
+                "admin list should keep the raw download state: {admin_body}"
+            );
+        }
     }
 }
