@@ -84,6 +84,28 @@ mod tests {
     }
 
     #[test]
+    fn destructive_actions_use_inline_confirmations() {
+        // ARR-54: the portal must not use native dialogs, its cancel
+        // confirmation and disapprove editor live on the card with
+        // pending states, and admin armed confirms go through a helper
+        // that background polls defer rendering for.
+        assert!(!PORTAL_HTML.contains("confirm('Cancel this request?')"));
+        assert!(!PORTAL_HTML.contains("prompt('Reason"));
+        for needle in [
+            "confirmCancelId",
+            "disapproveTargetId",
+            "Yes, cancel request",
+            "confirmDisapprove",
+            "cardErrorPill",
+        ] {
+            assert!(PORTAL_HTML.contains(needle), "portal is missing: {needle}");
+        }
+        for needle in ["armDeleteConfirm", "disarmDeleteConfirm"] {
+            assert!(ADMIN_HTML.contains(needle), "admin is missing: {needle}");
+        }
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_HTML.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_HTML.contains("<title>breadarr requests</title>"));

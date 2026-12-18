@@ -1215,8 +1215,8 @@
       let body = '';
       if (m.kind === 'movie') {
         const delFile = state.confirmDeleteFile === 'movie'
-          ? `<button class="btn destructive-action"${pendingAttrs('delete-file-movie')} onclick="deleteMovieFile(${m.id})">${busyLabel('delete-file-movie', 'Deleting...', 'Confirm Delete File on Disk')}</button>`
-          : `<button class="btn" onclick="state.confirmDeleteFile='movie'; setStatus('Click again to delete the movie file from disk'); render();">Delete File</button>`;
+          ? `<button class="btn destructive-action"${pendingAttrs('delete-file-movie')} onclick="deleteMovieFile(${m.id})">${busyLabel('delete-file-movie', 'Deleting...', 'Confirm Delete File on Disk')}</button><button class="btn" onclick="disarmDeleteConfirm('movie')">Keep File</button>`
+          : `<button class="btn" onclick="armDeleteConfirm('movie', 'Click again to delete the movie file from disk')">Delete File</button>`;
         body = `
           <div class="card">
             <div class="card-header">
@@ -1259,8 +1259,8 @@
                   : ep.monitored ? '<span class="pill-badge pill-warn">Missing</span>' : '<span class="pill-badge pill-muted">Unmonitored</span>';
                 const del = ep.has_file
                   ? (state.confirmDeleteFile === ep.id
-                    ? `<button class="btn secondary destructive-action"${pendingAttrs('delete-file-' + ep.id)} onclick="deleteEpisodeFile(${ep.id})">${busyLabel('delete-file-' + ep.id, 'Deleting...', 'Confirm Delete')}</button>`
-                    : `<button class="btn secondary" onclick="state.confirmDeleteFile=${ep.id}; setStatus('Click again to delete this episode file'); render();">Delete File</button>`)
+                    ? `<button class="btn secondary destructive-action"${pendingAttrs('delete-file-' + ep.id)} onclick="deleteEpisodeFile(${ep.id})">${busyLabel('delete-file-' + ep.id, 'Deleting...', 'Confirm Delete')}</button><button class="btn secondary" onclick="disarmDeleteConfirm(${ep.id})">Keep</button>`
+                    : `<button class="btn secondary" onclick="armDeleteConfirm(${ep.id}, 'Click again to delete this episode file')">Delete File</button>`)
                   : '';
                 return `
                   <div class="list-row">
@@ -1285,8 +1285,8 @@
       }
 
       const remove = state.confirmDeleteShow
-        ? `<button class="btn destructive-action"${pendingAttrs('delete-media-' + m.id)} onclick="deleteMedia(${m.id})">${busyLabel('delete-media-' + m.id, 'Removing...', 'Confirm Remove Tracking (keeps disk files)')}</button>`
-        : `<button class="btn" onclick="state.confirmDeleteShow=true; setStatus('Click again to remove from tracking; files on disk are kept'); render();">Remove</button>`;
+        ? `<button class="btn destructive-action"${pendingAttrs('delete-media-' + m.id)} onclick="deleteMedia(${m.id})">${busyLabel('delete-media-' + m.id, 'Removing...', 'Confirm Remove Tracking (keeps disk files)')}</button><button class="btn" onclick="disarmDeleteConfirm('show')">Keep Tracking</button>`
+        : `<button class="btn" onclick="armDeleteConfirm('show', 'Click again to remove from tracking; files on disk are kept')">Remove</button>`;
 
       return `
         <div class="view-stack">
@@ -1370,6 +1370,35 @@
         await refresh();
       }, { success: 'episode file deleted; free to re-search', errorPrefix: 'delete failed: ' });
     }
+    // Armed two-click delete confirms (ARR-54): the armed state lives in
+    // render state, background polls defer rendering while armed, and
+    // the only reset paths are an explicit Keep click, leaving the
+    // detail view, a completed delete, or a 30s expiry announced in the
+    // footer. A poll can never silently disarm one.
+    let confirmArmTimer = null;
+    function armDeleteConfirm(kind, message) {
+      if (kind === 'show') state.confirmDeleteShow = true;
+      else state.confirmDeleteFile = kind;
+      setStatus(message);
+      clearTimeout(confirmArmTimer);
+      confirmArmTimer = setTimeout(() => {
+        const stillArmed = kind === 'show' ? state.confirmDeleteShow : state.confirmDeleteFile === kind;
+        if (!stillArmed) return;
+        if (kind === 'show') state.confirmDeleteShow = false;
+        else state.confirmDeleteFile = null;
+        setStatus('delete confirmation expired');
+        render();
+      }, 30000);
+      render();
+    }
+    function disarmDeleteConfirm(kind) {
+      clearTimeout(confirmArmTimer);
+      if (kind === 'show') state.confirmDeleteShow = false;
+      else if (state.confirmDeleteFile === kind) state.confirmDeleteFile = null;
+      setStatus('delete cancelled');
+      render();
+    }
+
     function nextMissing() {
       const eps = state.detail ? state.detail.episodes : [];
       const missing = eps.filter(e => e.monitored && !e.has_file);
