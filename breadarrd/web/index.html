@@ -92,6 +92,11 @@
     .list-row:last-child { border-bottom: none; }
     .list-row.clickable { cursor: pointer; }
     .list-row.clickable:hover { background-color: rgba(245,245,245,0.05); }
+    .row-highlight { animation: rowHighlight 2.4s ease-out; }
+    @keyframes rowHighlight {
+      0% { background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+      100% { background-color: transparent; box-shadow: none; }
+    }
 
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
     .toolbar-group { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
@@ -214,7 +219,10 @@
         overflow-x: auto;
       }
       .nav-list { display: contents; }
-      #cycle-pill { display: none; }
+      #cycle-pill {
+        display: inline-flex; font-size: 10px; padding: 1px 6px;
+        max-width: 58vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
       .nav-item { min-height: 38px; }
       .toolbar { align-items: stretch; }
       .toolbar-group { width: 100%; }
@@ -652,7 +660,7 @@
     function renderCyclePill() {
       const h = state.healthDetail;
       const el = document.getElementById('cycle-pill');
-      if (!h) { el.textContent = 'cycles: ?'; el.className = 'pill-badge pill-muted'; return; }
+      if (!h) { el.textContent = 'cycles: ?'; el.title = 'Daemon cycle status'; el.className = 'pill-badge pill-muted'; return; }
       const bit = (name, c) => {
         if (!c) return name + ' \u2013';
         return name + (c.ok ? ' ok' : ' FAIL');
@@ -662,6 +670,7 @@
       el.textContent = bit('grab', h.last_grab_cycle) + ' \u00b7 ' + bit('import', h.last_import_cycle) + ' \u00b7 ' +
         bit('search', h.last_search_cycle) + ' \u00b7 ' + bit('upgrade', h.last_upgrade_cycle) + ' \u00b7 ' + bit('av1', h.last_transcode_cycle) +
         (h.search_halted ? ' \u00b7 search HALTED' : '');
+      el.title = el.textContent;
       el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : 'pill-ok');
     }
 
@@ -1041,7 +1050,7 @@
                     : `<button class="btn secondary" onclick="state.confirmDeleteFile=${ep.id}; setStatus('Click again to delete this episode file'); render();">Delete File</button>`)
                   : '';
                 return `
-                  <div class="list-row">
+                  <div class="list-row" id="episode-row-${ep.id}">
                     <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
                       <span class="mono" style="font-weight:700; min-width:60px;">S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}</span>
                       <div style="min-width:0;">
@@ -1147,11 +1156,58 @@
         refresh();
       } catch (e) { setStatus(e.message); }
     }
+    function episodeLabel(ep) {
+      return 'S' + String(ep.season_number).padStart(2, '0') + 'E' + String(ep.episode_number).padStart(2, '0');
+    }
+    function highlightEpisode(episodeId) {
+      const el = document.getElementById('episode-row-' + episodeId);
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.remove('row-highlight');
+      void el.offsetWidth;
+      el.classList.add('row-highlight');
+      return true;
+    }
+    /* Jump to a show and highlight one episode row once the detail
+       fetch renders it. With no episode (movies) this is just the
+       detail page. */
+    function openEpisode(mediaId, episodeId) {
+      openDetail(mediaId);
+      if (!episodeId) return;
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (highlightEpisode(episodeId) || Date.now() - started > 3000) clearInterval(timer);
+      }, 60);
+    }
+    /* Like openEpisode, then straight into the candidate picker for
+       that episode: the stuck view promises manual picking, so the
+       click should land on the picker, not on the show page. */
+    function openEpisodePicker(mediaId, episodeId) {
+      openDetail(mediaId);
+      const started = Date.now();
+      const timer = setInterval(() => {
+        const rowReady = episodeId && highlightEpisode(episodeId);
+        const detailReady = state.detail && state.detail.id === mediaId;
+        if (rowReady || (!episodeId && detailReady)) {
+          clearInterval(timer);
+          openCandidates(mediaId, episodeId);
+        } else if (Date.now() - started > 3000) {
+          clearInterval(timer);
+          setStatus('detail did not load; use Pick Release on the episode row');
+        }
+      }, 60);
+    }
     function nextMissing() {
       const eps = state.detail ? state.detail.episodes : [];
-      const missing = eps.filter(e => e.monitored && !e.has_file);
+      const missing = eps.filter(e => e.monitored && !e.has_file)
+        .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
       if (!missing.length) { setStatus('no missing monitored episodes'); return; }
-      setStatus('next missing: S' + String(missing[0].season_number).padStart(2, '0') + 'E' + String(missing[0].episode_number).padStart(2, '0'));
+      const ep = missing[0];
+      if (highlightEpisode(ep.id)) {
+        setStatus('next missing: ' + episodeLabel(ep));
+      } else {
+        setStatus('next missing: ' + episodeLabel(ep) + ' (episode row not found)');
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -1339,7 +1395,6 @@
       }
     }
     function renderRequests() {
-      const filters = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Disapproved']];
       const list = state.requests.filter(r => state.requestsFilter === 'all' || r.status === state.requestsFilter);
       const count = s => state.requests.filter(r => r.status === s).length;
       const rows = list.map(r => {
@@ -1405,16 +1460,14 @@
       return `
         <div class="view-stack">
           <div class="stats-grid">
-            <div class="stat-card"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></div>
-            <div class="stat-card"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></div>
-            <div class="stat-card"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></div>
-            <div class="stat-card"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></div>
+            <button class="stat-card ${state.requestsFilter === 'all' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'all'}" onclick="setRequestsFilter('all')"><span class="stat-label">All Requests</span><span class="stat-value">${state.requests.length}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'pending' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'pending'}" onclick="setRequestsFilter('pending')"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'downloading' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'downloading'}" onclick="setRequestsFilter('downloading')"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'available' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'available'}" onclick="setRequestsFilter('available')"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'disapproved' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'disapproved'}" onclick="setRequestsFilter('disapproved')"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></button>
           </div>
           <div class="toolbar">
-            <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.requestsFilter === k ? 'active' : ''}" onclick="setRequestsFilter('${k}')">${l}</button>`).join('')}
-            </div>
-            <div class="toolbar-group">
+            <div class="toolbar-group" style="margin-left:auto;">
               <a class="btn secondary" href="/request" style="text-decoration:none;">Open User Portal</a>
             </div>
           </div>
@@ -1528,15 +1581,15 @@
     function renderStuck() {
       const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
       const stalled = (s.stalled_grabs || []).map(g => `
-        <div class="list-row clickable" onclick="openDetail(${g.media_item_id})">
-          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
+        <div class="list-row clickable" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">
+          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}${g.episode_id && g.season_number != null ? ' <span class="mono dim">S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
-            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">Open \u2192</span>
+            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">${g.episode_id ? 'Open episode \u2192' : 'Open \u2192'}</span>
           </div>
         </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
       const maxed = (s.maxed_out_search_targets || []).map(t => `
-        <div class="list-row clickable" onclick="openDetail(${t.media_item_id})">
-          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
+        <div class="list-row clickable" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id})">
+          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">${t.episode_id && t.season_number != null ? 'S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm);">
             <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><span class="dim">Pick Release \u2192</span>
           </div>
@@ -1549,11 +1602,11 @@
             <div class="stat-card"><span class="stat-label">Pending Review Queue</span><span class="stat-value">${s.review_queue_depth || 0}</span></div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to show</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to the episode</span></div>
             ${stalled}
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open and pick manually</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open the release picker for the episode</span></div>
             ${maxed}
           </div>
         </div>`;
@@ -1653,9 +1706,9 @@
             </div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe \u00b7 click a row to open its show or episode</span></div>
             ${flags.map(([label, files, cls]) => files.map(f => `
-              <div class="list-row">
+              <div class="list-row clickable" onclick="openEpisode(${f.media_item_id}, ${f.episode_id == null ? 'null' : f.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                     <span class="pill-badge ${cls}">${label}</span>
@@ -1665,7 +1718,7 @@
                 </div>
               </div>`).join('')).join('')}
             ${lh.duplicate_groups.map(d => `
-              <div class="list-row">
+              <div class="list-row clickable" onclick="openEpisode(${d.media_item_id}, ${d.episode_id == null ? 'null' : d.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm);">
                     <span class="pill-badge pill-warn">Duplicate (${d.paths.length} copies)</span>

@@ -58,6 +58,12 @@ pub struct StalledGrab {
     pub release_id: i64,
     pub media_item_id: i64,
     pub media_title: String,
+    /// Episode the grab targets, when the release names one, plus its
+    /// season and episode numbers for display. None for movies and
+    /// season packs.
+    pub episode_id: Option<i64>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
     pub raw_title: String,
     pub grabbed_at: String,
 }
@@ -66,6 +72,11 @@ pub struct StalledGrab {
 pub struct MaxedSearchTarget {
     pub media_item_id: i64,
     pub media_title: String,
+    /// The episode this search target is for (None for movies), with
+    /// its season and episode numbers for display.
+    pub episode_id: Option<i64>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
     pub search_count: i64,
     pub last_searched_at: Option<String>,
 }
@@ -166,6 +177,8 @@ pub struct CycleInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlaggedFile {
     pub episode_file_id: i64,
+    pub media_item_id: i64,
+    pub episode_id: Option<i64>,
     pub media_title: String,
     pub episode_label: Option<String>,
     pub path: String,
@@ -173,6 +186,8 @@ pub struct FlaggedFile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuplicateGroup {
+    pub media_item_id: i64,
+    pub episode_id: Option<i64>,
     pub media_title: String,
     pub episode_label: Option<String>,
     pub paths: Vec<String>,

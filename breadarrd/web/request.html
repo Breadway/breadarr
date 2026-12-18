@@ -550,10 +550,6 @@
     }
 
     function renderRequestList(list, personal) {
-      const filters = [
-        ['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'],
-        ['downloading', 'Downloading'], ['available', 'Available'], ['disapproved', 'Disapproved']
-      ];
       const count = (s) => list.filter(r => r.status === s).length;
       const shown = list.filter(r => state.statusFilter === 'all' || r.status === state.statusFilter);
       const cards = shown.map(r => requestCard(r, personal)).join('') || `
@@ -564,16 +560,15 @@
         </div>`;
       return `
         <div class="stats-grid">
-          <div class="stat-card"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></div>
-          <div class="stat-card"><span class="stat-label">Approved / Downloading</span><span class="stat-value" style="color:var(--accent);">${count('approved') + count('downloading')}</span></div>
-          <div class="stat-card"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></div>
-          <div class="stat-card"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></div>
+          <button class="stat-card ${state.statusFilter === 'all' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'all'}" onclick="setStatusFilter('all')"><span class="stat-label">All Requests</span><span class="stat-value">${list.length}</span></button>
+          <button class="stat-card ${state.statusFilter === 'pending' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'pending'}" onclick="setStatusFilter('pending')"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></button>
+          <button class="stat-card ${state.statusFilter === 'approved' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'approved'}" onclick="setStatusFilter('approved')"><span class="stat-label">Approved</span><span class="stat-value" style="color:var(--accent);">${count('approved')}</span></button>
+          <button class="stat-card ${state.statusFilter === 'downloading' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'downloading'}" onclick="setStatusFilter('downloading')"><span class="stat-label">Downloading</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></button>
+          <button class="stat-card ${state.statusFilter === 'available' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'available'}" onclick="setStatusFilter('available')"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></button>
+          <button class="stat-card ${state.statusFilter === 'disapproved' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'disapproved'}" onclick="setStatusFilter('disapproved')"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></button>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-md); flex-wrap:wrap;">
-          <div style="display:flex; gap:var(--space-xs); flex-wrap:wrap;">
-            ${filters.map(([k, label]) => `<button class="chip ${state.statusFilter === k ? 'active' : ''}" onclick="setStatusFilter('${k}')">${label}</button>`).join('')}
-          </div>
-          <button class="btn suggested-action" onclick="state.portalTab='discover'; render();">+ Request Show / Movie</button>
+        <div style="display:flex; align-items:center; justify-content:flex-end; gap:var(--space-md); flex-wrap:wrap;">
+          <button class="btn suggested-action" onclick="goPortalTab('discover')">+ Request Show / Movie</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:var(--space-md);">${cards}</div>
       `;

@@ -157,6 +157,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 }
 .stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
 .stat-value { font-size: 22px; font-weight: 700; }
+button.stat-card { font: inherit; text-align: left; cursor: pointer; width: 100%; color: var(--on-surface); }
+.stat-card.active { border-color: var(--accent); }
 
 .theme-swatches { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
 .theme-swatch {
