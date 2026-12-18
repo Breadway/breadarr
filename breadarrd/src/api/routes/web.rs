@@ -108,6 +108,8 @@ mod tests {
             assert_eq!(occurrences(&page, "function fmtBytes("), 1);
             assert_eq!(occurrences(&page, "function escHtml("), 1);
             assert_eq!(occurrences(&page, "function applyPalette("), 1);
+            assert_eq!(occurrences(&page, "function fmtRelativeDate("), 1);
+            assert_eq!(occurrences(&page, "function trapDialogTab("), 1);
             // The drifted portal formatter now ships the admin version
             // that drops the nanosecond fraction from timestamps.
             assert!(page.contains(".replace(/\\.\\d+/, '')"));
@@ -196,7 +198,7 @@ mod tests {
         assert!(!PORTAL_TEMPLATE.contains("Grabbed:"));
         assert!(!PORTAL_TEMPLATE.contains("${escHtml(d.state)}"));
         assert!(PORTAL_TEMPLATE.contains("d.state === 'failed'"));
-        assert!(PORTAL_TEMPLATE.contains("function fmtRelativeDate(s)"));
+        assert!(SHARED_JS.contains("function fmtRelativeDate(s,"));
         assert!(PORTAL_TEMPLATE.contains("${fmtRelativeDate(r.created_at)}"));
         assert!(PORTAL_TEMPLATE.contains("title=\"${escHtml(fmtDate(r.created_at))}\""));
         assert!(ADMIN_TEMPLATE.contains("Grabbed: ${escHtml(r.release_raw_title)}"));
@@ -213,8 +215,8 @@ mod tests {
         let knobs = occurrences(ADMIN_TEMPLATE, "<span class=\"switch-knob\"");
         assert_eq!(switches, 4, "expected the four known switch sites");
         assert_eq!(knobs, switches, "every switch site must render a knob");
-        assert!(ADMIN_TEMPLATE.contains(".switch.checked .switch-knob"));
-        assert!(ADMIN_TEMPLATE.contains("transform: translateX(16px)"));
+        assert!(SHARED_CSS.contains(".switch.checked .switch-knob"));
+        assert!(SHARED_CSS.contains("transform: translateX(16px)"));
         // The portal has no switches: pin that so a future portal toggle
         // cannot copy the knobless pattern unnoticed.
         assert!(!PORTAL_TEMPLATE.contains("class=\"switch "));
@@ -365,7 +367,6 @@ mod tests {
         // in both pages.
         for html in [ADMIN_TEMPLATE, PORTAL_TEMPLATE] {
             for needle in [
-                ":focus-visible",
                 "role=\"dialog\"",
                 "aria-live=\"polite\"",
                 "role=\"tablist\"",
@@ -375,6 +376,7 @@ mod tests {
                 assert!(html.contains(needle), "web UI is missing: {needle}");
             }
         }
+        assert!(SHARED_CSS.contains(":focus-visible"));
         for needle in [
             "role=\"switch\"",
             "aria-checked=",

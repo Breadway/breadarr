@@ -4,7 +4,7 @@
    their auth transports differ (bearer token vs session cookie). */
 
 const PALETTES = {
-  bread: { label: 'bread', accent: '#eab672' },
+  bread: { label: 'bread', accent: '#f0a84e' },
   tokyo: { label: 'tokyo', accent: '#7aa2f7' },
   teal: { label: 'bos-teal', accent: '#2fa3a8' },
   sage: { label: 'sage', accent: '#8ec07c' }
@@ -71,4 +71,62 @@ function fmtDate(s) {
   if (!s) return '';
   // Rust timestamps carry nanoseconds: drop the fraction for display.
   return String(s).replace('T', ' ').replace(/\.\d+/, '').replace('Z', ' UTC');
+}
+
+function fmtRelativeDate(s, now = Date.now()) {
+  if (!s) return '';
+  const raw = String(s).trim();
+  let iso = raw.replace(' ', 'T').replace(/\.\d+/, '').replace(/ UTC$/, 'Z');
+  // SQLite emits UTC without an offset. Never interpret it as local time.
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(iso)) iso += 'Z';
+  const then = Date.parse(iso);
+  if (!Number.isFinite(then)) return fmtDate(raw);
+  const secs = Math.max(0, Math.floor((now - then) / 1000));
+  if (secs < 60) return 'just now';
+  for (const [unit, width] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (secs < width) continue;
+    if (secs < 30 * 86400) {
+      const count = Math.floor(secs / width);
+      return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+    }
+    break;
+  }
+  return new Date(then).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+const dialogOpeners = new WeakMap();
+const dialogControls = 'button, input, select, textarea, a[href]';
+
+function visibleDialogControls(dialog) {
+  return [...dialog.querySelectorAll(dialogControls)].filter(el =>
+    !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0);
+}
+
+function openDialog(dialog, background, initialFocus) {
+  if (dialog.classList.contains('open')) return;
+  dialogOpeners.set(dialog, document.activeElement);
+  dialog.classList.add('open');
+  background.inert = true;
+  (dialog.querySelector(initialFocus || '[autofocus]') || visibleDialogControls(dialog)[0])?.focus();
+}
+
+function closeDialog(dialog, background, fallbackFocus) {
+  if (!dialog.classList.contains('open')) return false;
+  dialog.classList.remove('open');
+  background.inert = false;
+  const opener = dialogOpeners.get(dialog);
+  dialogOpeners.delete(dialog);
+  (opener?.isConnected ? opener : fallbackFocus)?.focus();
+  return true;
+}
+
+function trapDialogTab(event, dialog) {
+  if (event.key !== 'Tab' || !dialog) return false;
+  const controls = visibleDialogControls(dialog);
+  const index = controls.indexOf(document.activeElement);
+  if (index < 0 || (event.shiftKey ? index === 0 : index === controls.length - 1)) {
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+  }
+  return true;
 }
