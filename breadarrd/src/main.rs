@@ -286,28 +286,42 @@ async fn run_daemon(config: Config) -> Result<()> {
     // points, which isn't `Send`: it has to stay a branch of this same
     // root future (already not `Send`-constrained, since it's only ever
     // `.await`ed directly, never `tokio::spawn`ed) rather than its own task.
-    tokio::select! {
-        result = async { axum::serve(listener, app).await } => {
-            if let Err(err) = result {
-                error!(error = %err, "http server failed");
-            }
+    let mut bug_tick = tokio::time::interval(std::time::Duration::from_secs(1));
+    let server = async { axum::serve(listener, app).await };
+    tokio::pin!(server);
+    let background = async {
+        match background {
+            Some(fut) => fut.await,
+            None => std::future::pending().await,
         }
-        _ = async {
-            match background {
-                Some(fut) => fut.await,
-                None => std::future::pending().await,
+    };
+    tokio::pin!(background);
+    let shutdown = wait_for_shutdown();
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            _ = bug_tick.tick() => {
+                breadbug::tick();
             }
-        } => {
-            // `background_loop` retries its own init and never returns in
-            // normal operation, so reaching here means something truly
-            // unexpected happened: exit non-zero rather than falling
-            // through to `Ok(())`, so systemd's `Restart=` actually engages
-            // instead of leaving a "successfully exited" daemon dead until
-            // someone notices by hand.
-            anyhow::bail!("background grab/import loop exited unexpectedly");
-        }
-        _ = wait_for_shutdown() => {
-            info!("shutdown signal received");
+            result = &mut server => {
+                if let Err(err) = result {
+                    error!(error = %err, "http server failed");
+                }
+                break;
+            }
+            _ = &mut background => {
+                // `background_loop` retries its own init and never returns in
+                // normal operation, so reaching here means something truly
+                // unexpected happened: exit non-zero rather than falling
+                // through to `Ok(())`, so systemd's `Restart=` actually engages
+                // instead of leaving a "successfully exited" daemon dead until
+                // someone notices by hand.
+                anyhow::bail!("background grab/import loop exited unexpectedly");
+            }
+            _ = &mut shutdown => {
+                info!("shutdown signal received");
+                break;
+            }
         }
     }
 
@@ -501,13 +515,9 @@ async fn background_loop(
     // than keep firing every `search_poll_interval_secs` regardless.
     let mut search_skip_ticks: u32 = 0;
     let mut search_fail_streak: u32 = 0;
-    let mut bug_tick = tokio::time::interval(std::time::Duration::from_secs(1));
 
     loop {
         tokio::select! {
-            _ = bug_tick.tick() => {
-                breadbug::tick();
-            }
             _ = grab_ticker.tick() => {
                 if !config.sources.grab_enabled {
                     continue;

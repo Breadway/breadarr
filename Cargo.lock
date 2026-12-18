@@ -177,11 +177,11 @@ dependencies = [
 
 [[package]]
 name = "bread-onnx"
-version = "0.7.2"
-source = "git+https://git.breadway.dev/Breadway/bread-ecosystem?tag=v0.7.2#30517f161724132cdeb658c04cf5e490be07ee73"
+version = "0.8.2"
+source = "git+https://git.breadway.dev/Breadway/bread-ecosystem?tag=v0.8.2#bdde47a55d1bb279fbdd99fd2b7e34fd49dffd73"
 dependencies = [
  "anyhow",
- "bread-utils 0.7.2",
+ "bread-utils",
  "hex",
  "ort",
  "sha2",
@@ -204,16 +204,6 @@ dependencies = [
 
 [[package]]
 name = "bread-utils"
-version = "0.7.2"
-source = "git+https://git.breadway.dev/Breadway/bread-ecosystem?tag=v0.7.2#30517f161724132cdeb658c04cf5e490be07ee73"
-dependencies = [
- "dirs 5.0.1",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "bread-utils"
 version = "0.8.2"
 source = "git+https://git.breadway.dev/Breadway/bread-ecosystem?tag=v0.8.2#bdde47a55d1bb279fbdd99fd2b7e34fd49dffd73"
 dependencies = [
@@ -231,7 +221,7 @@ name = "breadarr-shared"
 version = "0.1.1"
 dependencies = [
  "anyhow",
- "bread-utils 0.8.2",
+ "bread-utils",
  "chrono",
  "reqwest",
  "serde",
@@ -243,7 +233,7 @@ name = "breadarr-tui"
 version = "0.1.1"
 dependencies = [
  "anyhow",
- "bread-utils 0.8.2",
+ "bread-utils",
  "breadarr-shared",
  "chrono",
  "crossterm",
@@ -262,7 +252,7 @@ dependencies = [
  "async-trait",
  "axum",
  "bread-onnx",
- "bread-utils 0.8.2",
+ "bread-utils",
  "breadarr-shared",
  "chrono",
  "fastrand",
