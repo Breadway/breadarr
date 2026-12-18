@@ -160,6 +160,30 @@ mod tests {
     }
 
     #[test]
+    fn quality_profile_editor_unifies_ranges_tracks_dirty_and_previews() {
+        // One shared range for slider and number on every row.
+        assert_eq!(occurrences(&ADMIN_TEMPLATE, "max=\"${WEIGHT_MAX}\""), 2);
+        assert!(!ADMIN_TEMPLATE.contains("max=\"6\""));
+        assert!(ADMIN_TEMPLATE.contains("const WEIGHT_MAX = 20;"));
+        // Dirty state against the saved snapshot, with a Back guard and a
+        // two-click Reset, and no internal keys shown as labels.
+        assert!(ADMIN_TEMPLATE.contains("function profileDirty()"));
+        assert!(ADMIN_TEMPLATE.contains("profileConfirmDiscard"));
+        assert!(ADMIN_TEMPLATE.contains("Confirm Discard Changes"));
+        assert!(ADMIN_TEMPLATE.contains("profileConfirmReset"));
+        assert!(ADMIN_TEMPLATE.contains("Confirm Reset to Defaults"));
+        assert!(!ADMIN_TEMPLATE.contains("<span class=\"dim mono\">(${key})</span>"));
+        // Every server axis has an editor row, dub included.
+        assert!(ADMIN_TEMPLATE.contains("['dub', 'Dub / Multi-Audio'"));
+        // Live effect preview with saved and current scores per example.
+        assert!(ADMIN_TEMPLATE.contains("WEIGHT_EXAMPLES"));
+        assert!(ADMIN_TEMPLATE.contains("function previewScore(w, ex, kind)"));
+        assert!(ADMIN_TEMPLATE.contains("id=\"profile-preview\""));
+        // A refresh must not clobber unsaved edits.
+        assert!(ADMIN_TEMPLATE.contains("const wasDirty ="));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
