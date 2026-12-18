@@ -17,7 +17,8 @@ const STALLED_GRAB_HOURS: f64 = 48.0;
 const MAXED_SEARCH_COUNT: i64 = 6;
 
 const MAXED_SEARCH_QUERY: &str = "
-    SELECT ss.media_item_id, m.title, ss.search_count, ss.last_searched_at
+    SELECT ss.media_item_id, m.title, ss.search_count, ss.last_searched_at,
+           ss.episode_id, e.season_number, e.episode_number
     FROM search_state ss JOIN media_item m ON m.id = ss.media_item_id
     LEFT JOIN episode e ON e.id = ss.episode_id AND e.media_item_id = m.id
     WHERE ss.search_count >= ?1 AND ss.last_result != 'grabbed'
@@ -44,8 +45,10 @@ pub async fn stuck(
 
     let mut stmt = conn
         .prepare(
-            "SELECT r.id, r.media_item_id, m.title, r.raw_title, r.grabbed_at
+            "SELECT r.id, r.media_item_id, m.title, r.raw_title, r.grabbed_at,
+                    r.episode_id, e.season_number, e.episode_number
              FROM release r JOIN media_item m ON m.id = r.media_item_id
+             LEFT JOIN episode e ON e.id = r.episode_id
              WHERE r.status = 'grabbed'
                AND (julianday('now') - julianday(r.grabbed_at)) * 24.0 > ?1
              ORDER BY r.grabbed_at ASC",
@@ -59,6 +62,9 @@ pub async fn stuck(
                 media_title: row.get(2)?,
                 raw_title: row.get(3)?,
                 grabbed_at: row.get(4)?,
+                episode_id: row.get(5)?,
+                season_number: row.get(6)?,
+                episode_number: row.get(7)?,
             })
         })
         .map_err(internal)?
@@ -81,6 +87,9 @@ pub async fn stuck(
                 media_title: row.get(1)?,
                 search_count: row.get(2)?,
                 last_searched_at: row.get(3)?,
+                episode_id: row.get(4)?,
+                season_number: row.get(5)?,
+                episode_number: row.get(6)?,
             })
         })
         .map_err(internal)?

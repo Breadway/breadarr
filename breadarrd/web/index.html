@@ -5,53 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0c0c0c" />
   <title>breadarr admin</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Varela+Round&display=swap" rel="stylesheet" />
   <style>
-    /* Bread Design System: fixed BOS dark base (#0c0c0c/#1a1a1a/#e8e8e8)
-       with wallpaper-derived accents and computed ink tokens. */
-    :root {
-      color-scheme: dark;
-      --bg: #0c0c0c; --fg: #e8e8e8; --surface: #1a1a1a; --overlay: #d8d8d8;
-      --red: #b98749; --green: #cd9450; --yellow: #e3a85c;
-      --blue: #eab672; --pink: #f6c477; --teal: #eabe82;
-      --accent: var(--blue);
-      --on-bg: #f5f5f5; --on-surface: #f5f5f5; --on-accent: #11111b;
-      --status-ok: #63b780; --status-warn: #e3bd55;
-      --status-err: #e01b24; --status-err-hover: #c01c28;
-      --tag-tv: #6f9fe2; --tag-movie: #c48fe8;
-      --surface-elevated: #222222; --surface-sunk: #121212;
-      --border: rgba(216, 216, 216, 0.11);
-      --border-strong: rgba(216, 216, 216, 0.20);
-      --muted: rgba(232, 232, 232, 0.62);
-      --faint: rgba(232, 232, 232, 0.38);
-      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-      --font-family: 'Varela Round', system-ui, -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      --font-size-base: 14px; --font-size-secondary: 12px;
-      --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 20px;
-      --radius-primary: 8px; --radius-secondary: 6px;
-      --radius-tertiary: 4px; --radius-pill: 999px;
-    }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0; height: 100%;
-      background-color: var(--bg); color: var(--on-bg);
-      font-family: var(--font-family); font-size: var(--font-size-base);
-      line-height: 1.45; -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-    button, .btn, .chip, .nav-item, .portal-tab {
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(245,245,245,0.22); border-radius: var(--radius-pill); }
-    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
-    .mono { font-family: var(--font-mono); }
-    .dim { color: var(--muted); font-size: var(--font-size-secondary); }
+    /*__BREADARR_SHARED_CSS__*/
+    /* Admin shell layout below; shared tokens and components come
+       from web/shared.css (spliced in by the daemon). */
 
     .app-shell {
       display: grid; grid-template-columns: 236px 1fr;
@@ -104,13 +61,6 @@
       border-radius: var(--radius-primary); padding: var(--space-sm) var(--space-md);
       display: flex; flex-direction: column; gap: var(--space-xs);
     }
-    .theme-swatches { display: flex; gap: 6px; margin-top: 4px; }
-    .theme-swatch {
-      width: 22px; height: 22px; border-radius: var(--radius-pill);
-      border: 2px solid transparent; cursor: pointer; transition: transform 0.12s ease;
-    }
-    .theme-swatch:hover { transform: scale(1.1); }
-    .theme-swatch.active { border-color: var(--fg); }
 
     .topbar {
       grid-area: topbar; background-color: var(--bg);
@@ -122,65 +72,13 @@
     .page-title { font-size: 19px; font-weight: 700; margin: 0; }
     .topbar-right { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
 
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      background-color: var(--surface); color: var(--on-surface);
-      border: 1px solid var(--border); border-radius: var(--radius-primary);
-      padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
-      cursor: pointer; white-space: nowrap; text-decoration: none;
-    }
-    .btn:hover { background-color: rgba(245,245,245,0.12); }
-    .btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
-    .btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
-    .btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
-    .btn.destructive-action { background-color: var(--status-err); color: #fff; border-color: transparent; font-weight: 700; }
-    .btn.destructive-action:hover { background-color: var(--status-err-hover); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .input {
-      background-color: var(--surface); color: var(--on-surface);
-      border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
-      padding: var(--space-sm) var(--space-md); font-size: var(--font-size-base);
-      outline: none;
-    }
-    .input:focus { border-color: var(--accent); }
-    .input::placeholder { color: var(--faint); }
 
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      border-radius: var(--radius-pill); padding: var(--space-xs) var(--space-md);
-      font-size: var(--font-size-secondary); background-color: var(--surface);
-      color: var(--on-surface); border: 1px solid var(--border); cursor: pointer;
-    }
-    .chip:hover { background-color: rgba(245,245,245,0.1); }
-    .chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
 
-    .pill-badge {
-      display: inline-flex; align-items: center; gap: 5px;
-      border-radius: var(--radius-pill); padding: 2px 10px;
-      font-size: var(--font-size-secondary); font-weight: 700; white-space: nowrap;
-    }
-    .pill-ok { background: color-mix(in srgb, var(--status-ok) 16%, transparent); color: var(--status-ok); }
-    .pill-warn { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
-    .pill-err { background: color-mix(in srgb, var(--status-err) 20%, transparent); color: #ff6b72; }
-    .pill-muted { background: rgba(232,232,232,0.08); color: var(--muted); }
-    .pill-tv { background: color-mix(in srgb, var(--tag-tv) 18%, transparent); color: var(--tag-tv); }
-    .pill-movie { background: color-mix(in srgb, var(--tag-movie) 18%, transparent); color: var(--tag-movie); }
-    .pill-accent { background: var(--accent-soft); color: var(--accent); }
 
     .main { grid-area: main; overflow-y: auto; padding: var(--space-xl); }
     .view-stack { display: flex; flex-direction: column; gap: var(--space-lg); max-width: 1320px; margin: 0 auto; }
 
-    .card {
-      background-color: var(--surface); color: var(--on-surface);
-      border-radius: var(--radius-primary); padding: var(--space-lg);
-      border: 1px solid var(--border);
-    }
-    .card-header {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: var(--space-md); margin-bottom: var(--space-md); flex-wrap: wrap;
-    }
-    .card-title { font-size: 15px; font-weight: 700; margin: 0; }
 
     .boxed-list {
       background-color: var(--surface); border-radius: var(--radius-primary);
@@ -194,18 +92,15 @@
     .list-row:last-child { border-bottom: none; }
     .list-row.clickable { cursor: pointer; }
     .list-row.clickable:hover { background-color: rgba(245,245,245,0.05); }
+    .row-highlight { animation: rowHighlight 2.4s ease-out; }
+    @keyframes rowHighlight {
+      0% { background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+      100% { background-color: transparent; box-shadow: none; }
+    }
 
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
     .toolbar-group { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-md); }
-    .stat-card {
-      background-color: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius-primary); padding: var(--space-md) var(--space-lg);
-      display: flex; flex-direction: column; gap: var(--space-xs);
-    }
-    .stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
-    .stat-value { font-size: 22px; font-weight: 700; }
 
     kbd {
       font-family: var(--font-mono); font-size: 11px; padding: 2px 6px;
@@ -235,16 +130,10 @@
     .switch-knob { width: 18px; height: 18px; border-radius: var(--radius-pill); background-color: var(--on-surface); transition: transform 0.15s ease; }
     .switch.checked .switch-knob { transform: translateX(16px); background-color: var(--on-accent); }
 
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
-      display: none; align-items: center; justify-content: center;
-      padding: var(--space-xl); z-index: 100;
-    }
     /* Hidden on desktop; shown by the <=900px rules so phone users can still
        reach the theme switcher and the API-token dialog (the sidebar footer
        is hidden there). */
     .mobile-only { display: none; }
-    .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); color: var(--on-surface);
       border: 1px solid var(--border-strong); border-radius: var(--radius-primary);
@@ -252,11 +141,6 @@
       overflow: hidden; box-shadow: 0 20px 56px rgba(0,0,0,0.65);
     }
     .modal.sm { width: min(540px, 100%); }
-    .modal-header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
-    }
-    .modal-body { padding: var(--space-lg); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); }
 
     .statusbar {
       grid-area: statusbar; background: var(--surface);
@@ -265,6 +149,15 @@
       font-size: var(--font-size-secondary); color: var(--muted);
     }
     .status-feedback { color: var(--accent); font-weight: 700; }
+    .auth-banner {
+      grid-area: main; align-self: start; justify-self: stretch;
+      margin: var(--space-md) var(--space-xl) 0; z-index: 6;
+      display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+      background: var(--surface-elevated); color: var(--on-surface);
+      border: 1px solid var(--status-err); border-radius: var(--radius-primary);
+      padding: var(--space-sm) var(--space-md); font-size: var(--font-size-secondary);
+    }
+    .auth-banner[hidden] { display: none; }
 
     /* First-load skeleton rows (ARR-50): shown instead of empty-state
        text while a view has never loaded, so zero data never reads as
@@ -358,10 +251,11 @@
         overflow-x: auto;
       }
       .nav-list { display: contents; }
-      #cycle-pill, #updated-pill { display: none; }
-      .btn { min-height: 40px; }
-      .btn.secondary { min-height: 34px; }
-      .chip { min-height: 34px; }
+      #cycle-pill {
+        display: inline-flex; font-size: 10px; padding: 1px 6px;
+        max-width: 58vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      #updated-pill { display: none; }
       .nav-item { min-height: 38px; }
       .toolbar { align-items: stretch; }
       .toolbar-group { width: 100%; }
@@ -376,18 +270,8 @@
       .list-row > div { max-width: 100%; }
       .list-row .mono { overflow-wrap: anywhere; }
       .season-header { flex-wrap: wrap; gap: var(--space-sm); }
-      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
       .card { padding: var(--space-md); }
-      .modal-backdrop { padding: 0; align-items: flex-end; }
-      .modal, .modal.sm {
-        width: 100%;
-        max-height: 92vh;
-        border-radius: var(--radius-primary) var(--radius-primary) 0 0;
-      }
-      .modal-body { padding: var(--space-md); }
       .stacked-bar { height: 10px; }
-      /* 16px stops iOS Safari from zooming the page on focus. */
-      .input { font-size: 16px; }
     }
   </style>
 </head>
@@ -509,6 +393,12 @@
 
     <main class="main" id="main-content" role="tabpanel" aria-labelledby="nav-tab-library"></main>
 
+    <div class="auth-banner" id="auth-banner" role="alert" hidden>
+      <span>Daemon API token required: data may be stale or empty until you sign in.</span>
+      <button class="btn secondary" onclick="openAuthModal()">Enter token</button>
+      <button class="btn secondary" onclick="dismissAuthBanner()">Dismiss</button>
+    </div>
+
     <footer class="statusbar">
       <div>
         <span class="status-feedback" id="status-msg" role="status" aria-live="polite"></span>
@@ -527,7 +417,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:var(--space-sm);">
           <label class="chip" style="user-select:none;">
-            <input type="checkbox" id="toggle-rejected" checked onchange="renderCandidates()" style="accent-color:var(--accent);" />
+            <input type="checkbox" id="toggle-rejected" onchange="renderCandidates()" style="accent-color:var(--accent);" />
             <span>Show gate-rejected</span>
           </label>
           <button class="btn secondary" onclick="closeCandidates()">Esc</button>
@@ -587,37 +477,8 @@
 
   <script>
     'use strict';
+    /*__BREADARR_SHARED_JS__*/
 
-    const PALETTES = {
-      bread: { label: 'bread', accent: '#eab672' },
-      tokyo: { label: 'tokyo', accent: '#7aa2f7' },
-      teal: { label: 'bos-teal', accent: '#2fa3a8' },
-      sage: { label: 'sage', accent: '#8ec07c' }
-    };
-    let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
-
-    function hexLuminance(hex) {
-      const h = hex.replace('#', '');
-      const lin = (i) => {
-        const c = parseInt(h.slice(i, i + 2), 16) / 255;
-        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-      };
-      return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
-    }
-
-    function applyPalette(key) {
-      const p = PALETTES[key] || PALETTES.bread;
-      currentPalette = key in PALETTES ? key : 'bread';
-      localStorage.setItem('breadarr_palette', currentPalette);
-      const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
-      document.documentElement.style.setProperty('--accent', p.accent);
-      document.documentElement.style.setProperty('--on-accent', onAcc);
-      document.querySelectorAll('.theme-swatch').forEach(b => {
-        b.classList.toggle('active', b.dataset.palette === currentPalette);
-        b.setAttribute('aria-pressed', String(b.dataset.palette === currentPalette));
-      });
-      document.getElementById('theme-name-label').textContent = p.label;
-    }
     applyPalette(currentPalette);
     document.querySelectorAll('.theme-swatch').forEach(b => b.addEventListener('click', () => applyPalette(b.dataset.palette)));
 
@@ -628,37 +489,6 @@
       setStatus('bread-theme: ' + PALETTES[next].label);
     }
 
-    function escHtml(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    function fmtBytes(n) {
-      if (n == null || !isFinite(n)) return '?';
-      if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
-      if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-      if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-      if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
-      return n + ' B';
-    }
-    function fmtSpeed(bps) {
-      if (!bps) return '0 B/s';
-      if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
-      if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
-      return bps + ' B/s';
-    }
-    function fmtEta(secs) {
-      if (secs == null) return '?';
-      if (secs >= 3600) return Math.floor(secs / 3600) + 'h ' + Math.floor((secs % 3600) / 60) + 'm';
-      if (secs >= 60) return Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
-      return secs + 's';
-    }
-    function fmtDate(s) {
-      if (!s) return '';
-      // Rust timestamps carry nanoseconds: drop the fraction for display.
-      return String(s).replace('T', ' ').replace(/\.\d+/, '').replace('Z', ' UTC');
-    }
 
     /// Turn a `#[derive(Debug)]` stats string like
     /// `ImportStats { imported: 0, remuxed: 1, skipped_incomplete: 2 }`
@@ -787,7 +617,11 @@
       actionErrors: {},
       loadFailed: {},
       candidatesLoading: false,
-      addLoading: false
+      addLoading: false,
+      armedGrabOverride: null,
+      authNeeded: false,
+      profileDetailId: null,
+      refreshPending: false
     };
 
     document.getElementById('brand-addr').textContent = location.host;
@@ -800,6 +634,12 @@
 
     async function api(path, options = {}) {
       const opts = Object.assign({ headers: {} }, options);
+      /* Background calls (poll, boot load, daemon check) must not seize
+         the screen with the token modal: they raise the persistent
+         auth banner and badge instead. Interactive calls still open
+         the modal so the fix is one click away from the failed action. */
+      const background = !!opts.background;
+      delete opts.background;
       opts.headers = Object.assign(authHeaders(), opts.headers);
       if (opts.body && typeof opts.body !== 'string') {
         opts.body = JSON.stringify(opts.body);
@@ -812,19 +652,20 @@
         throw new Error("Can't reach the server - check your connection.");
       }
       if (res.status === 401) {
-        openAuthModal();
+        if (background) noteAuthNeeded(); else openAuthModal();
         throw new Error('unauthorized: enter the daemon API token');
       }
       if (res.status === 403) {
         // A valid but non-admin portal session: the only fix from here is
         // an admin account or a bearer token.
-        openAuthModal();
+        if (background) noteAuthNeeded(); else openAuthModal();
         throw new Error('administrator access required');
       }
       if (!res.ok) {
         const text = (await res.text()).trim();
         throw new Error(text || ('HTTP ' + res.status));
       }
+      clearAuthNeeded();
       if (res.status === 204) return null;
       const ct = res.headers.get('content-type') || '';
       return ct.includes('application/json') ? res.json() : res.text();
@@ -871,6 +712,38 @@
       openModalEl('auth-modal');
     }
     function closeAuthModal() { closeModalEl('auth-modal'); }
+
+    /* Persistent auth signalling for background failures: the sidebar
+       badge flips to an error pill and a dismissible banner sits over
+       the main pane until a call succeeds again. */
+    function updateAuthBadge() {
+      const badge = document.getElementById('auth-badge');
+      if (!badge) return;
+      if (state.authNeeded) {
+        badge.textContent = 'AUTH !';
+        badge.className = 'pill-badge pill-err';
+      } else {
+        badge.textContent = state.token ? 'TOKEN' : 'OPEN';
+        badge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
+      }
+    }
+    function noteAuthNeeded() {
+      state.authNeeded = true;
+      updateAuthBadge();
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = false;
+    }
+    function clearAuthNeeded() {
+      if (!state.authNeeded) return;
+      state.authNeeded = false;
+      updateAuthBadge();
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = true;
+    }
+    function dismissAuthBanner() {
+      const banner = document.getElementById('auth-banner');
+      if (banner) banner.hidden = true;
+    }
     function openHelpModal() { openModalEl('help-modal'); }
     function closeHelpModal() { closeModalEl('help-modal'); }
 
@@ -884,19 +757,17 @@
       pill.className = 'pill-badge ' + (state.daemonUp ? 'pill-ok' : 'pill-err');
       if (!state.daemonUp) return;
       try {
-        state.healthDetail = await api('/health/detail');
+        state.healthDetail = await api('/health/detail', { background: true });
         state.endpointLoadedAt.healthDetail = Date.now();
         renderCyclePill();
-      } catch (_) { /* auth modal already opened if needed */ }
-      const authBadge = document.getElementById('auth-badge');
-      authBadge.textContent = state.token ? 'TOKEN' : 'OPEN';
-      authBadge.className = 'pill-badge ' + (state.token ? 'pill-ok' : 'pill-muted');
+      } catch (_) { /* background failure: banner and badge already updated */ }
+      updateAuthBadge();
     }
 
     function renderCyclePill() {
       const h = state.healthDetail;
       const el = document.getElementById('cycle-pill');
-      if (!h) { el.textContent = 'cycles: ?'; el.className = 'pill-badge pill-muted'; return; }
+      if (!h) { el.textContent = 'cycles: ?'; el.title = 'Daemon cycle status'; el.className = 'pill-badge pill-muted'; return; }
       const bit = (name, c) => {
         if (!c) return name + ' \u2013';
         return name + (c.ok ? ' ok' : ' FAIL');
@@ -906,6 +777,7 @@
       el.textContent = bit('grab', h.last_grab_cycle) + ' \u00b7 ' + bit('import', h.last_import_cycle) + ' \u00b7 ' +
         bit('search', h.last_search_cycle) + ' \u00b7 ' + bit('upgrade', h.last_upgrade_cycle) + ' \u00b7 ' + bit('av1', h.last_transcode_cycle) +
         (h.search_halted ? ' \u00b7 search HALTED' : '');
+      el.title = el.textContent;
       el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : 'pill-ok');
     }
 
@@ -920,13 +792,106 @@
       if (el) el.scrollTop = 0;
     }
 
-    function switchTab(tab, keepDetail) {
+    /* Hash routing: tabs, library and profile detail pages, and the
+       library and requests filters live in location.hash so views can
+       be linked, bookmarked and restored with Back and Forward.
+       Navigation pushes a history entry; filter tweaks replace it, so
+       typing in the library filter does not flood the Back stack. */
+    let applyingRoute = false;
+
+    function currentRouteHash() {
+      if (state.tab === 'library' && state.detailId) return '#/library/' + state.detailId;
+      if (state.tab === 'profiles' && (state.profileDetailId || state.profileDetail)) {
+        return '#/profiles/' + (state.profileDetailId || state.profileDetail.id);
+      }
+      const params = new URLSearchParams();
+      if (state.tab === 'library') {
+        if (state.libraryFilter !== 'all') params.set('f', state.libraryFilter);
+        if (state.librarySort !== 'title') params.set('sort', state.librarySort);
+        if (state.libraryQuery) params.set('q', state.libraryQuery);
+      }
+      if (state.tab === 'requests' && state.requestsFilter !== 'all') params.set('f', state.requestsFilter);
+      const qs = params.toString();
+      return '#/' + state.tab + (qs ? '?' + qs : '');
+    }
+
+    function writeHash(push) {
+      const h = currentRouteHash();
+      if (location.hash === h) return;
+      if (push) history.pushState(null, '', h); else history.replaceState(null, '', h);
+    }
+
+    function parseRouteHash() {
+      const raw = (location.hash || '').replace(/^#\/?/, '');
+      const qmark = raw.indexOf('?');
+      const path = qmark >= 0 ? raw.slice(0, qmark) : raw;
+      const params = new URLSearchParams(qmark >= 0 ? raw.slice(qmark + 1) : '');
+      const parts = path.split('/').filter(Boolean);
+      const tab = Object.prototype.hasOwnProperty.call(TAB_TITLES, parts[0]) ? parts[0] : 'library';
+      let detailId = null;
+      let profileId = null;
+      if (tab === 'library' && parts[1] && /^\d+$/.test(parts[1])) detailId = parseInt(parts[1], 10);
+      if (tab === 'profiles' && parts[1] && /^\d+$/.test(parts[1])) profileId = parseInt(parts[1], 10);
+      return { tab, detailId, profileId, params };
+    }
+
+    function applyFilterParams(route) {
+      const params = route.params;
+      if (route.tab === 'library' && !route.detailId) {
+        const f = params.get('f');
+        state.libraryFilter = ['all', 'series', 'movies', 'missing', 'unmonitored'].includes(f) ? f : 'all';
+        const s = params.get('sort');
+        state.librarySort = ['title', 'missing', 'kind'].includes(s) ? s : 'title';
+        state.libraryQuery = (params.get('q') || '').slice(0, 200);
+      }
+      if (route.tab === 'requests') {
+        const f = params.get('f');
+        state.requestsFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
+      }
+    }
+
+    function applyRouteFromHash(isBoot) {
+      const route = parseRouteHash();
+      applyingRoute = true;
+      try {
+        applyFilterParams(route);
+        if (route.detailId) {
+          state.detailId = route.detailId;
+          state.detail = null;
+          state.detailLoaded = false;
+          state.detailError = '';
+          state.confirmDeleteShow = false;
+          state.confirmDeleteFile = null;
+          switchTab('library', true, isBoot);
+          document.getElementById('topbar-title').textContent = 'Library Detail';
+        } else if (route.profileId) {
+          state.profileDetailId = route.profileId;
+          switchTab('profiles', false, isBoot);
+        } else {
+          state.profileDetailId = null;
+          switchTab(route.tab, false, isBoot);
+        }
+      } finally {
+        applyingRoute = false;
+      }
+      writeHash(false);
+    }
+
+    window.addEventListener('popstate', () => applyRouteFromHash(false));
+
+    function setLibraryFilter(f) { state.libraryFilter = f; render(); writeHash(false); }
+    function setLibrarySort(v) { state.librarySort = v; render(); writeHash(false); }
+    function setLibraryQuery(v) { state.libraryQuery = v; render(); focusInput('lib-filter-input'); writeHash(false); }
+    function setRequestsFilter(f) { state.requestsFilter = f; render(); writeHash(false); }
+
+    function switchTab(tab, keepDetail, isBackground) {
       state.tab = tab;
       if (!keepDetail) { state.detailId = null; state.detail = null; }
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
       state.profileDetail = null;
       state.profileWeightsDirty = false;
+      if (!applyingRoute) state.profileDetailId = null;
       document.querySelectorAll('.nav-item').forEach(b => {
         const selected = b.dataset.tab === tab;
         b.classList.toggle('active', selected);
@@ -940,7 +905,8 @@
       document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || tab;
       render();
       scrollMainTop();
-      refresh();
+      refresh(isBackground);
+      if (!applyingRoute) writeHash(true);
     }
 
     // Snapshot of the server-owned data behind the active view. Background
@@ -988,99 +954,119 @@
         (state.pendingActions && Object.keys(state.pendingActions).length > 0);
     }
 
-    async function refresh(opts = {}) {
-      const background = !!opts.background;
-      if (state.busy) return false;
+    // Integrated refresh: main's signature and pending loop (a switchTab
+    // during a fetch queues one more pass) plus the admin batch poll
+    // semantics. isBackground drives the api() auth banner seam;
+    // opts.poll marks ARR-51 background poll passes, which fail
+    // silently, skip unchanged payloads, and defer rendering while the
+    // user is mid interaction. A queued pass for a different view than
+    // the poll started on runs as a foreground pass.
+    async function refresh(isBackground, opts = {}) {
+      const pollBackground = !!opts.poll;
+      if (state.busy) { state.refreshPending = true; return false; }
       state.busy = true;
       const refreshBtn = document.getElementById('refresh-btn');
       if (refreshBtn) { refreshBtn.disabled = true; refreshBtn.setAttribute('aria-busy', 'true'); }
-      if (!background) delete state.loadFailed[state.tab];
+      if (!pollBackground) delete state.loadFailed[state.tab];
+      const startTab = state.tab;
+      const startDetailId = state.detailId;
       let ok = false;
       try {
-        switch (state.tab) {
-          case 'library':
-            if (state.detailId) {
-              try {
-                state.detail = await api('/media/' + state.detailId);
-                state.detailError = '';
-                state.detailLoaded = true;
-              } catch (e) {
-                state.detail = null;
-                state.detailError = e.message;
-                state.detailLoaded = true;
+        let again = true;
+        while (again) {
+          again = false;
+          state.refreshPending = false;
+          const pollHere = pollBackground && state.tab === startTab && state.detailId === startDetailId;
+          const apiOpts = (isBackground || pollHere) ? { background: true } : {};
+          try {
+            switch (state.tab) {
+              case 'library':
+                if (state.detailId) {
+                  try {
+                    state.detail = await api('/media/' + state.detailId, apiOpts);
+                    state.detailError = '';
+                    state.detailLoaded = true;
+                  } catch (e) {
+                    state.detail = null;
+                    state.detailError = e.message;
+                    state.detailLoaded = true;
+                  }
+                } else {
+                  state.library = await api('/media', apiOpts);
+                  state.detailError = '';
+                  state.endpointLoadedAt.library = Date.now();
+                }
+                break;
+              case 'add':
+                if (!state.roots) state.roots = await api('/library/roots', apiOpts);
+                break;
+              case 'requests':
+                state.requests = await api('/requests', apiOpts);
+                state.endpointLoadedAt.requests = Date.now();
+                break;
+              case 'calendar': state.calendar = await api('/calendar', apiOpts); break;
+              case 'review':
+                state.review = await api('/review', apiOpts);
+                state.endpointLoadedAt.review = Date.now();
+                break;
+              case 'stuck':
+                state.stuck = await api('/stuck', apiOpts);
+                state.endpointLoadedAt.stuck = Date.now();
+                break;
+              case 'history': state.releases = await api('/releases', apiOpts); break;
+              case 'health':
+                state.healthDetail = await api('/health/detail', apiOpts);
+                state.endpointLoadedAt.healthDetail = Date.now();
+                state.libraryHealth = await api('/library/health', apiOpts);
+                renderCyclePill();
+                break;
+              case 'profiles': {
+                const fresh = await api('/quality-profiles', apiOpts);
+                state.profiles = fresh;
+                if (pollHere && state.profileWeightsDirty && state.profileDetail) {
+                  // Unsaved weight edits live in profileDetail: a poll
+                  // must never replace them with the server copy.
+                } else {
+                  const wanted = state.profileDetailId || (state.profileDetail && state.profileDetail.id);
+                  state.profileDetail = wanted ? (fresh.find(pp => pp.id === wanted) || null) : null;
+                  if (wanted && !state.profileDetail) state.profileDetailId = null;
+                  if (state.profileDetail) writeHash(false);
+                }
+                break;
               }
-            } else {
-              state.library = await api('/media');
-              state.detailError = '';
-              state.endpointLoadedAt.library = Date.now();
             }
-            break;
-          case 'add':
-            if (!state.roots) state.roots = await api('/library/roots');
-            break;
-          case 'requests':
-            state.requests = await api('/requests');
-            state.endpointLoadedAt.requests = Date.now();
-            break;
-          case 'calendar': state.calendar = await api('/calendar'); break;
-          case 'review':
-            state.review = await api('/review');
-            state.endpointLoadedAt.review = Date.now();
-            break;
-          case 'stuck':
-            state.stuck = await api('/stuck');
-            state.endpointLoadedAt.stuck = Date.now();
-            break;
-          case 'history': state.releases = await api('/releases'); break;
-          case 'health':
-            state.healthDetail = await api('/health/detail');
-            state.endpointLoadedAt.healthDetail = Date.now();
-            state.libraryHealth = await api('/library/health');
-            renderCyclePill();
-            break;
-          case 'profiles':
-            if (state.profileDetail && !state.profileWeightsDirty) {
-              const fresh = await api('/quality-profiles');
-              state.profiles = fresh;
-              state.profileDetail = fresh.find(p => p.id === state.profileDetail.id) || null;
-            } else {
-              // Unsaved weight edits live in profileDetail: a background
-              // poll must never replace them with the server copy.
-              state.profiles = await api('/quality-profiles');
+            ok = true;
+            state.everLoaded[state.tab] = true;
+            state.lastLoadedAt = Date.now();
+            updateBadges();
+            renderUpdatedPill();
+            const snap = dataSnapshot();
+            const changed = snap !== state.lastRenderedSnapshot;
+            if (!pollHere || (changed && !backgroundRenderDeferred())) {
+              render();
             }
-            break;
-        }
-        ok = true;
-      } catch (e) {
-        // Background polls fail silently: the updated pill turns stale
-        // instead of flashing an error footer every tick. A foreground
-        // failure marks the view as failed so it leaves the skeleton
-        // state and shows its empty or error rendering instead.
-        if (!background) {
-          state.loadFailed[state.tab] = true;
-          setStatus('error: ' + e.message);
-          // Render now so the failure state replaces the skeleton
-          // instead of leaving first-load loading text on screen
-          // after the footer error fades.
-          render();
+            // When deferred, lastRenderedSnapshot intentionally stays
+            // behind so the next poll renders once the user finishes
+            // what they are doing.
+          } catch (e) {
+            ok = false;
+            // Poll failures stay silent: the updated pill turns stale
+            // instead of flashing an error footer every tick. A
+            // foreground failure marks the view as failed and renders
+            // now so the failure state replaces the skeleton instead
+            // of leaving first-load loading text on screen after the
+            // footer error fades.
+            if (!pollHere) {
+              state.loadFailed[state.tab] = true;
+              setStatus('error: ' + e.message);
+              render();
+            }
+          }
+          if (state.refreshPending) again = true;
         }
       } finally {
         state.busy = false;
         if (refreshBtn) { refreshBtn.disabled = false; refreshBtn.removeAttribute('aria-busy'); }
-      }
-      if (ok) {
-        state.everLoaded[state.tab] = true;
-        state.lastLoadedAt = Date.now();
-        updateBadges();
-        renderUpdatedPill();
-        const snap = dataSnapshot();
-        const changed = snap !== state.lastRenderedSnapshot;
-        if (!background || (changed && !backgroundRenderDeferred())) {
-          render();
-        }
-        // When deferred, lastRenderedSnapshot intentionally stays behind
-        // so the next poll renders once the user finishes what they are
-        // doing.
       }
       return ok;
     }
@@ -1184,12 +1170,12 @@
         <div class="view-stack">
           <div class="toolbar">
             <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="state.libraryFilter='${k}'; render();">${l}</button>`).join('')}
+              ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="setLibraryFilter('${k}')">${l}</button>`).join('')}
             </div>
             <div class="toolbar-group">
               <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" aria-label="Filter library by title" value="${escHtml(state.libraryQuery)}"
-                oninput="state.libraryQuery=this.value; render(); focusInput('lib-filter-input');" />
-              <select class="input" style="cursor:pointer;" aria-label="Sort library" onchange="state.librarySort=this.value; render();">
+                oninput="setLibraryQuery(this.value)" />
+              <select class="input" style="cursor:pointer;" aria-label="Sort library" onchange="setLibrarySort(this.value)">
                 <option value="title" ${state.librarySort === 'title' ? 'selected' : ''}>Sort: Title</option>
                 <option value="missing" ${state.librarySort === 'missing' ? 'selected' : ''}>Sort: Missing Desc</option>
                 <option value="kind" ${state.librarySort === 'kind' ? 'selected' : ''}>Sort: Kind</option>
@@ -1213,10 +1199,12 @@
       state.detailError = '';
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
+      /* Callers live on other tabs (calendar, stuck, health): route
+         through switchTab so the library tab actually becomes active
+         and its detail fetch runs. */
+      switchTab('library', true);
       document.getElementById('topbar-title').textContent = 'Library Detail';
-      render();
-      scrollMainTop();
-      refresh();
+      if (!applyingRoute) writeHash(true);
     }
 
     function backToLibrary() {
@@ -1226,9 +1214,11 @@
       document.getElementById('topbar-title').textContent = 'Library';
       render();
       scrollMainTop();
+      if (!applyingRoute) writeHash(true);
     }
 
     function renderDetailError() {
+      if (!state.detailError) return '<div class="view-stack"><div class="card"><span class="dim">Loading detail...</span></div></div>';
       return `
         <div class="view-stack">
           <div class="card">
@@ -1298,7 +1288,7 @@
                     : `<button class="btn secondary" onclick="armDeleteConfirm(${ep.id}, 'Click again to delete this episode file')">Delete File</button>`)
                   : '';
                 return `
-                  <div class="list-row">
+                  <div class="list-row" id="episode-row-${ep.id}">
                     <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
                       <span class="mono" style="font-weight:700; min-width:60px;">S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}</span>
                       <div style="min-width:0;">
@@ -1434,11 +1424,58 @@
       render();
     }
 
+    function episodeLabel(ep) {
+      return 'S' + String(ep.season_number).padStart(2, '0') + 'E' + String(ep.episode_number).padStart(2, '0');
+    }
+    function highlightEpisode(episodeId) {
+      const el = document.getElementById('episode-row-' + episodeId);
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.remove('row-highlight');
+      void el.offsetWidth;
+      el.classList.add('row-highlight');
+      return true;
+    }
+    /* Jump to a show and highlight one episode row once the detail
+       fetch renders it. With no episode (movies) this is just the
+       detail page. */
+    function openEpisode(mediaId, episodeId) {
+      openDetail(mediaId);
+      if (!episodeId) return;
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (highlightEpisode(episodeId) || Date.now() - started > 3000) clearInterval(timer);
+      }, 60);
+    }
+    /* Like openEpisode, then straight into the candidate picker for
+       that episode: the stuck view promises manual picking, so the
+       click should land on the picker, not on the show page. */
+    function openEpisodePicker(mediaId, episodeId) {
+      openDetail(mediaId);
+      const started = Date.now();
+      const timer = setInterval(() => {
+        const rowReady = episodeId && highlightEpisode(episodeId);
+        const detailReady = state.detail && state.detail.id === mediaId;
+        if (rowReady || (!episodeId && detailReady)) {
+          clearInterval(timer);
+          openCandidates(mediaId, episodeId);
+        } else if (Date.now() - started > 3000) {
+          clearInterval(timer);
+          setStatus('detail did not load; use Pick Release on the episode row');
+        }
+      }, 60);
+    }
     function nextMissing() {
       const eps = state.detail ? state.detail.episodes : [];
-      const missing = eps.filter(e => e.monitored && !e.has_file);
+      const missing = eps.filter(e => e.monitored && !e.has_file)
+        .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
       if (!missing.length) { setStatus('no missing monitored episodes'); return; }
-      setStatus('next missing: S' + String(missing[0].season_number).padStart(2, '0') + 'E' + String(missing[0].episode_number).padStart(2, '0'));
+      const ep = missing[0];
+      if (highlightEpisode(ep.id)) {
+        setStatus('next missing: ' + episodeLabel(ep));
+      } else {
+        setStatus('next missing: ' + episodeLabel(ep) + ' (episode row not found)');
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -1447,6 +1484,7 @@
     async function openCandidates(mediaId, episodeId) {
       state.candidatesTarget = { mediaId, episodeId };
       state.candidates = [];
+      document.getElementById('toggle-rejected').checked = false;
       // Human label, not internal ids: the detail view is already loaded
       // when this is opened from a row.
       let label = 'media ' + mediaId;
@@ -1484,16 +1522,26 @@
     }
     function closeCandidates() {
       closeModalEl('candidates-modal');
+      state.armedGrabOverride = null;
       state.candidates = [];
       state.candidatesTarget = null;
     }
     function renderCandidates() {
       const showRejected = document.getElementById('toggle-rejected').checked;
-      const list = state.candidates.filter(c => showRejected || !c.rejected_reason);
-      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${list.map((c, idx) => {
+      const rejectedCount = state.candidates.filter(c => c.rejected_reason).length;
+      const entries = state.candidates
+        .map((c, idx) => [idx, c])
+        .filter(([, c]) => showRejected || !c.rejected_reason);
+      const rows = entries.map(([idx, c]) => {
         const verdict = c.rejected_reason
           ? `<span class="pill-badge pill-err">REJECTED: ${escHtml(c.rejected_reason)}</span>`
           : `<span class="pill-badge ${c.score >= 8 ? 'pill-ok' : 'pill-warn'}">score ${Number(c.score || 0).toFixed(1)}</span>`;
+        const grabKey = 'grab-candidate-' + idx;
+        const action = c.rejected_reason
+          ? (state.armedGrabOverride === idx
+            ? `<button class="btn destructive-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Confirm Grab Anyway')}</button><button class="btn secondary" onclick="state.armedGrabOverride=null; renderCandidates();">Keep</button>`
+            : `<button class="btn destructive-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab anyway')}</button>`)
+          : `<button class="btn suggested-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab')}</button>`;
         return `
           <div class="list-row">
             <div style="min-width:0;">
@@ -1509,19 +1557,39 @@
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
               ${verdict}
-              <button class="btn ${c.rejected_reason ? '' : 'suggested-action'} secondary"${pendingAttrs('grab-candidate-' + idx)} onclick="grabCandidate(${idx})">${busyLabel('grab-candidate-' + idx, 'Grabbing...', 'Grab')}</button>
+              ${action}
             </div>
           </div>`;
-      }).join('') || '<div class="list-row"><span class="dim">No candidates.</span></div>'}</div>`;
+      }).join('');
+      const emptyText = (!entries.length && rejectedCount && !showRejected)
+        ? `No accepted candidates. ${rejectedCount} gate rejected candidate(s) hidden: enable Show gate-rejected to review an override.`
+        : 'No candidates.';
+      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${rows || `<div class="list-row"><span class="dim">${emptyText}</span></div>`}</div>`;
     }
     async function grabCandidate(idx) {
       const c = state.candidates[idx];
       const t = state.candidatesTarget;
       if (!c || !t) return;
+      // Gate override uses the armed two-click pattern instead of a
+      // native dialog: the first click arms this row (renderCandidates
+      // shows Confirm Grab Anyway plus Keep), the second click runs
+      // the grab with the server gate stamp from the request body.
+      if (c.rejected_reason && state.armedGrabOverride !== idx) {
+        state.armedGrabOverride = idx;
+        setStatus('Click again to grab anyway and override the gate; the override and its reason are recorded in the event history');
+        renderCandidates();
+        return;
+      }
       await runAction('grab-candidate-' + idx, async () => {
         await api((t.episodeId ? '/episode/' + t.episodeId : '/media/' + t.mediaId) + '/candidates', {
           method: 'POST',
-          body: { raw_title: c.raw_title, link: c.link, guid: c.guid, source_id: c.source_id }
+          body: {
+            raw_title: c.raw_title, link: c.link, guid: c.guid, source_id: c.source_id,
+            override_gate: !!c.rejected_reason,
+            rejected_reason: c.rejected_reason || null,
+            seeders: c.seeders == null ? null : c.seeders,
+            size_bytes: c.size_bytes == null ? null : c.size_bytes
+          }
         });
         closeCandidates();
         await refresh();
@@ -1535,9 +1603,10 @@
     // ---------------------------------------------------------------------
     // Add Media
     // ---------------------------------------------------------------------
+    let addSearchTimer = null;
+    let addSearchSeq = 0;
     function renderAdd() {
-      const q = state.addQuery.trim().toLowerCase();
-      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
+      const results = state.addResults;
       const rows = results.map((r, idx) => {
         const addKey = 'add-catalog-' + r.kind + '-' + r.external_id;
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
@@ -1558,18 +1627,18 @@
         ? `<div class="boxed-list" aria-busy="true"><div class="list-row"><span class="dim" role="status">Searching TVDB and TMDB...</span></div><div class="skeleton-row"><div class="skeleton-bar" style="width:55%;"></div></div><div class="skeleton-row"><div class="skeleton-bar" style="width:72%;"></div></div></div>`
         : results.length
         ? `<div class="boxed-list">${rows}</div>`
-        : `<div class="card"><span class="dim">${state.addResults.length ? 'No results match the filter.' : 'Search TVDB and TMDB to add shows or movies.'}</span></div>`;
+        : `<div class="card"><span class="dim">Search TVDB and TMDB to add shows or movies.</span></div>`;
 
       return `
         <div class="view-stack">
           <div class="card">
             <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
               <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..." aria-label="Search TVDB and TMDB catalogs"
-                value="${escHtml(state.addQuery)}" ${state.addLoading ? 'disabled' : ''}
-                oninput="state.addQuery=this.value; render(); focusInput('add-search-input');"
-                onkeydown="if(event.key==='Enter') runAddSearch()" />
-              <button class="btn"${state.addLoading ? ' disabled aria-busy="true"' : ''} onclick="runAddSearch()">${state.addLoading ? 'Searching...' : 'Search'}</button>
-              <button class="btn" ${state.addLoading ? 'disabled' : ''}onclick="state.addQuery=''; state.addResults=[]; state.addError=''; render();">Clear</button>
+                value="${escHtml(state.addQuery)}"
+                oninput="onAddSearchInput(this.value)"
+                onkeydown="if(event.key==='Enter') submitAddSearch()" />
+              <button class="btn"${state.addLoading ? ' disabled aria-busy="true"' : ''} onclick="submitAddSearch()">${state.addLoading ? 'Searching...' : 'Search'}</button>
+              <button class="btn" onclick="clearAddSearch()">Clear</button>
             </div>
             <div class="dim" style="margin-top:var(--space-sm);">
               Queries both catalog providers at once. Added items land in their own
@@ -1584,9 +1653,43 @@
           ${resultsBlock}
         </div>`;
     }
+    function onAddSearchInput(value) {
+      state.addQuery = value;
+      clearTimeout(addSearchTimer);
+      addSearchSeq += 1;
+      if (!value.trim()) {
+        state.addResults = [];
+        state.addError = '';
+        render();
+        focusInput('add-search-input');
+        return;
+      }
+      addSearchTimer = setTimeout(runAddSearch, 450);
+    }
+    function submitAddSearch() {
+      clearTimeout(addSearchTimer);
+      runAddSearch();
+    }
+    function clearAddSearch() {
+      clearTimeout(addSearchTimer);
+      addSearchSeq += 1;
+      state.addQuery = '';
+      state.addResults = [];
+      state.addError = '';
+      render();
+      focusInput('add-search-input');
+    }
     async function runAddSearch() {
+      const seq = ++addSearchSeq;
       const q = state.addQuery.trim();
-      if (!q || state.addLoading) return;
+      if (!q) {
+        state.addResults = [];
+        state.addError = '';
+        state.addLoading = false;
+        render();
+        focusInput('add-search-input');
+        return;
+      }
       state.addError = '';
       state.addLoading = true;
       setStatus('searching TVDB and TMDB...');
@@ -1596,26 +1699,31 @@
           api('/search?q=' + encodeURIComponent(q) + '&kind=series'),
           api('/search?q=' + encodeURIComponent(q) + '&kind=movie')
         ]);
+        if (seq !== addSearchSeq) return;
         state.addResults = [
           ...series.map(r => Object.assign({ kind: 'series' }, r)),
           ...movies.map(r => Object.assign({ kind: 'movie' }, r))
         ].sort((a, b) => a.title.localeCompare(b.title));
         setStatus(state.addResults.length + ' catalog result(s)');
       } catch (e) {
+        if (seq !== addSearchSeq) return;
         // Keep the failure on screen: a footer message alone made this
         // look like the search was still running.
         state.addError = 'Catalog search failed: ' + e.message;
         setStatus(e.message);
       } finally {
-        state.addLoading = false;
-        render();
-        focusInput('add-search-input');
+        // Only the latest sequenced search owns the loading state: a
+        // stale completion must not clear it or re-render over the
+        // newer search.
+        if (seq === addSearchSeq) {
+          state.addLoading = false;
+          render();
+          focusInput('add-search-input');
+        }
       }
     }
     async function addCatalog(idx) {
-      const q = state.addQuery.trim().toLowerCase();
-      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
-      const r = results[idx];
+      const r = state.addResults[idx];
       if (!r || !state.roots) return;
       const key = 'add-catalog-' + r.kind + '-' + r.external_id;
       const root = r.kind === 'series' ? state.roots.series : state.roots.movies;
@@ -1626,6 +1734,8 @@
         } else {
           await api('/media/movie', { method: 'POST', body: { tmdb_id: String(r.external_id), title: r.title, year: r.year, root_folder: folder } });
         }
+        clearTimeout(addSearchTimer);
+        addSearchSeq += 1;
         state.addQuery = '';
         state.addResults = [];
       }, { success: 'added ' + r.title, errorPrefix: 'add failed: ' });
@@ -1715,16 +1825,14 @@
       return `
         <div class="view-stack">
           <div class="stats-grid">
-            <div class="stat-card"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></div>
-            <div class="stat-card"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></div>
-            <div class="stat-card"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></div>
-            <div class="stat-card"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></div>
+            <button class="stat-card ${state.requestsFilter === 'all' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'all'}" onclick="setRequestsFilter('all')"><span class="stat-label">All Requests</span><span class="stat-value">${state.requests.length}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'pending' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'pending'}" onclick="setRequestsFilter('pending')"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'downloading' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'downloading'}" onclick="setRequestsFilter('downloading')"><span class="stat-label">Downloading Now</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'available' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'available'}" onclick="setRequestsFilter('available')"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></button>
+            <button class="stat-card ${state.requestsFilter === 'disapproved' ? 'active' : ''}" aria-pressed="${state.requestsFilter === 'disapproved'}" onclick="setRequestsFilter('disapproved')"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></button>
           </div>
           <div class="toolbar">
-            <div class="toolbar-group">
-              ${filters.map(([k, l]) => `<button class="chip ${state.requestsFilter === k ? 'active' : ''}" onclick="state.requestsFilter='${k}'; render();">${l}</button>`).join('')}
-            </div>
-            <div class="toolbar-group">
+            <div class="toolbar-group" style="margin-left:auto;">
               <a class="btn secondary" href="/request" style="text-decoration:none;">Open User Portal</a>
             </div>
           </div>
@@ -1861,15 +1969,15 @@
       if (viewIsLoading('stuck')) return skeletonRows(4, 'Loading stuck diagnostics...');
       const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
       const stalled = (s.stalled_grabs || []).map(g => `
-        <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${g.media_item_id}" aria-label="Open ${escHtml(g.media_title)} details" onclick="openDetail(${g.media_item_id})">
-          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
+        <div class="list-row clickable" tabindex="0" role="button" data-open-episode="${g.media_item_id}" data-open-episode-id="${g.episode_id == null ? '' : g.episode_id}" aria-label="Open ${escHtml(g.media_title)} details" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">
+          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}${g.episode_id && g.season_number != null ? ' <span class="mono dim">S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
-            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">Open \u2192</span>
+            <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">${g.episode_id ? 'Open episode \u2192' : 'Open \u2192'}</span>
           </div>
         </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
       const maxed = (s.maxed_out_search_targets || []).map(t => `
-        <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${t.media_item_id}" aria-label="Open ${escHtml(t.media_title)} details" onclick="openDetail(${t.media_item_id})">
-          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
+        <div class="list-row clickable" tabindex="0" role="button" data-open-picker="${t.media_item_id}" data-open-episode-id="${t.episode_id == null ? '' : t.episode_id}" aria-label="Open release picker for ${escHtml(t.media_title)}" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id})">
+          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">${t.episode_id && t.season_number != null ? 'S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm);">
             <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><span class="dim">Pick Release \u2192</span>
           </div>
@@ -1882,11 +1990,11 @@
             <div class="stat-card"><span class="stat-label">Pending Review Queue</span><span class="stat-value">${s.review_queue_depth || 0}</span></div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to show</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to the episode</span></div>
             ${stalled}
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open and pick manually</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open the release picker for the episode</span></div>
             ${maxed}
           </div>
         </div>`;
@@ -1988,9 +2096,9 @@
             </div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe \u00b7 click a row to open its show or episode</span></div>
             ${flags.map(([label, files, cls]) => files.map(f => `
-              <div class="list-row">
+              <div class="list-row clickable" onclick="openEpisode(${f.media_item_id}, ${f.episode_id == null ? 'null' : f.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                     <span class="pill-badge ${cls}">${label}</span>
@@ -2000,7 +2108,7 @@
                 </div>
               </div>`).join('')).join('')}
             ${lh.duplicate_groups.map(d => `
-              <div class="list-row">
+              <div class="list-row clickable" onclick="openEpisode(${d.media_item_id}, ${d.episode_id == null ? 'null' : d.episode_id})">
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:var(--space-sm);">
                     <span class="pill-badge pill-warn">Duplicate (${d.paths.length} copies)</span>
@@ -2043,8 +2151,17 @@
         </div>`;
     }
     function openProfile(id) {
+      state.profileDetailId = id;
       state.profileDetail = state.profiles.find(p => p.id === id) || null;
       if (state.profileDetail) render();
+      if (!applyingRoute) writeHash(true);
+    }
+    function closeProfile() {
+      state.profileDetail = null;
+      state.profileDetailId = null;
+      state.profileWeightsDirty = false;
+      render();
+      if (!applyingRoute) writeHash(true);
     }
     function renderProfileDetail() {
       const p = state.profileDetail;
@@ -2161,9 +2278,13 @@
       // must hold focus: events from controls inside the row (the
       // monitor switch) keep their own Enter and Space behavior.
       if ((e.key === 'Enter' || e.key === ' ') && e.target === focused && focused &&
-          focused.dataset && (focused.dataset.openDetail || focused.dataset.openProfile)) {
+          focused.dataset && (focused.dataset.openDetail || focused.dataset.openProfile ||
+            focused.dataset.openEpisode || focused.dataset.openPicker)) {
         e.preventDefault();
+        const episodeArg = focused.dataset.openEpisodeId ? parseInt(focused.dataset.openEpisodeId, 10) : null;
         if (focused.dataset.openDetail) openDetail(focused.dataset.openDetail);
+        else if (focused.dataset.openEpisode) openEpisode(focused.dataset.openEpisode, episodeArg);
+        else if (focused.dataset.openPicker) openEpisodePicker(focused.dataset.openPicker, episodeArg);
         else openProfile(focused.dataset.openProfile);
         return;
       }
@@ -2214,7 +2335,7 @@
       // of re-rendering under the caret.
       if (isTypingInMain()) return;
       state.lastPollAtByTab[key] = now;
-      await refresh({ background: true });
+      await refresh(true, { poll: true });
     }
 
     let badgePollRunning = false;
@@ -2223,16 +2344,16 @@
       const now = Date.now();
       const due = (name, interval) => now - (state.endpointLoadedAt[name] || 0) >= interval;
       const jobs = [];
-      if (due('requests', 30000)) jobs.push(api('/requests').then(d => {
+      if (due('requests', 30000)) jobs.push(api('/requests', { background: true }).then(d => {
         state.requests = d; state.endpointLoadedAt.requests = Date.now();
       }));
-      if (due('review', 30000)) jobs.push(api('/review').then(d => {
+      if (due('review', 30000)) jobs.push(api('/review', { background: true }).then(d => {
         state.review = d; state.endpointLoadedAt.review = Date.now();
       }));
-      if (due('stuck', 30000)) jobs.push(api('/stuck').then(d => {
+      if (due('stuck', 30000)) jobs.push(api('/stuck', { background: true }).then(d => {
         state.stuck = d; state.endpointLoadedAt.stuck = Date.now();
       }));
-      if (due('healthDetail', 30000)) jobs.push(api('/health/detail').then(d => {
+      if (due('healthDetail', 30000)) jobs.push(api('/health/detail', { background: true }).then(d => {
         state.healthDetail = d; state.endpointLoadedAt.healthDetail = Date.now();
         renderCyclePill();
       }));
@@ -2254,8 +2375,8 @@
     // loaded up front so the sidebar badge is meaningful immediately.
     (async () => {
       await checkDaemon();
-      try { state.requests = await api('/requests'); state.endpointLoadedAt.requests = Date.now(); } catch (_) {}
-      await refresh();
+      try { state.requests = await api('/requests', { background: true }); state.endpointLoadedAt.requests = Date.now(); } catch (_) {}
+      applyRouteFromHash(true);
       updateBadges();
       renderUpdatedPill();
       pollBadges();

@@ -237,6 +237,7 @@ pub fn init(conn: &Connection) -> anyhow::Result<()> {
              year              INTEGER,
              scope             TEXT    NOT NULL DEFAULT 'All',
              season_number     INTEGER,
+             season_numbers    TEXT,
              note              TEXT,
              status            TEXT    NOT NULL DEFAULT 'pending'
                                CHECK (status IN ('pending','approved','downloading','available','disapproved','cancelled')),
@@ -439,6 +440,10 @@ pub fn init(conn: &Connection) -> anyhow::Result<()> {
     // disambiguator, used to scope existing-grab/upgrade comparisons and
     // in-flight checks to the right season.
     add_column_if_missing(conn, "release", "season_number", "INTEGER")?;
+    // Every season a series request covers, as a comma separated list.
+    // The single `season_number` column keeps the legacy one season case;
+    // this column carries multi season selections from the portal picker.
+    add_column_if_missing(conn, "media_request", "season_numbers", "TEXT")?;
 
     // Extra per-file metadata beyond the original probe columns: kept as
     // its own batch of `add_column_if_missing` calls (rather than folded

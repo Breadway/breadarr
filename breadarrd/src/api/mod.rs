@@ -125,6 +125,10 @@ pub enum BackgroundRequest {
         raw_title: String,
         link: String,
         guid: String,
+        override_gate: bool,
+        rejected_reason: Option<String>,
+        seeders: Option<u32>,
+        size_bytes: Option<u64>,
         reply: tokio::sync::oneshot::Sender<anyhow::Result<()>>,
     },
 }
@@ -329,8 +333,8 @@ pub fn expired_session_cookie(secure: bool) -> String {
 /// external form targets and plugin content.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
 script-src 'self' 'unsafe-inline'; \
-style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; \
-font-src 'self' https://fonts.gstatic.com; \
+style-src 'self' 'unsafe-inline'; \
+font-src 'self'; \
 img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self'; \
 frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -381,6 +385,22 @@ pub fn router(state: AppState) -> Router {
         .route("/admin", get(routes::web::admin_index))
         .route("/request", get(routes::web::request_portal))
         .route("/request.html", get(routes::web::request_portal))
+        .route(
+            "/web/fonts/varela-round-latin.woff2",
+            get(routes::web::varela_round_latin),
+        )
+        .route(
+            "/web/fonts/varela-round-latin-ext.woff2",
+            get(routes::web::varela_round_latin_ext),
+        )
+        .route(
+            "/web/fonts/jetbrains-mono-latin.woff2",
+            get(routes::web::jetbrains_mono_latin),
+        )
+        .route(
+            "/web/fonts/jetbrains-mono-latin-ext.woff2",
+            get(routes::web::jetbrains_mono_latin_ext),
+        )
         .route("/portal/auth/login", post(routes::portal::login))
         .route("/portal/auth/logout", post(routes::portal::logout));
 
@@ -390,6 +410,7 @@ pub fn router(state: AppState) -> Router {
     let user_api = Router::new()
         .route("/portal/auth/me", get(routes::portal::me))
         .route("/portal/search", get(routes::portal::search_catalog))
+        .route("/portal/seasons", get(routes::portal::seasons))
         .route(
             "/requests",
             get(routes::requests::list).post(routes::requests::create),
@@ -539,8 +560,9 @@ mod tests {
     fn security_policy_forbids_framing_and_external_script() {
         assert!(CONTENT_SECURITY_POLICY.contains("frame-ancestors 'none'"));
         assert!(CONTENT_SECURITY_POLICY.contains("default-src 'self'"));
-        assert!(CONTENT_SECURITY_POLICY.contains("font-src 'self' https://fonts.gstatic.com"));
-        assert!(CONTENT_SECURITY_POLICY.contains("https://fonts.googleapis.com"));
+        assert!(CONTENT_SECURITY_POLICY.contains("font-src 'self';"));
+        assert!(!CONTENT_SECURITY_POLICY.contains("fonts.googleapis.com"));
+        assert!(!CONTENT_SECURITY_POLICY.contains("fonts.gstatic.com"));
         assert!(!CONTENT_SECURITY_POLICY.contains("script-src *"));
     }
 

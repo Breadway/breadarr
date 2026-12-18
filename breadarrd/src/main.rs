@@ -797,7 +797,7 @@ async fn background_loop(
                         };
                         let _ = reply.send(result);
                     }
-                    api::BackgroundRequest::GrabCandidate { media_item_id, episode_id, source_id, raw_title, link, guid, reply } => {
+                    api::BackgroundRequest::GrabCandidate { media_item_id, episode_id, source_id, raw_title, link, guid, override_gate, rejected_reason, seeders, size_bytes, reply } => {
                         let result = {
                             let conn = conn.lock().await;
                             scheduler::grab_candidate(
@@ -810,6 +810,10 @@ async fn background_loop(
                                 &raw_title,
                                 &link,
                                 &guid,
+                                override_gate,
+                                rejected_reason.as_deref(),
+                                seeders,
+                                size_bytes,
                             ).await
                         };
                         if let Ok(()) = &result {
