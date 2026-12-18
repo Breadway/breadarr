@@ -10,8 +10,8 @@ const PALETTES = {
   sage: { label: 'sage', accent: '#8ec07c' }
 };
 let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
-/* Pages that re-render on palette change (the portal) flip this once
-   booted; applyPalette stays side effect free before that. */
+/* Pages that re-render on palette change flip this once booted;
+   applyPalette stays side effect free before that. */
 let breadarrUiReady = false;
 
 function hexLuminance(hex) {
@@ -30,8 +30,8 @@ function applyPalette(key) {
   const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
   document.documentElement.style.setProperty('--accent', p.accent);
   document.documentElement.style.setProperty('--on-accent', onAcc);
-  /* Static swatches (admin sidebar) toggle in place; rendered
-     swatches (portal) pick the active class up on the next render. */
+  /* The swatches live only in the admin sidebar footer (ARR-46):
+     household portal users no longer pick a palette here. */
   document.querySelectorAll('.theme-swatch').forEach(b => {
     b.classList.toggle('active', b.dataset.palette === currentPalette);
     b.setAttribute('aria-pressed', String(b.dataset.palette === currentPalette));

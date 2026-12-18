@@ -7,7 +7,7 @@ on:
 jobs:
   build:
     if: ${{ !contains(github.ref_name, '-rc.') }}
-    runs-on: [self-hosted, hestia]
+    runs-on: [self-hosted]
     steps:
       - name: checkout
         run: |
@@ -48,7 +48,7 @@ jobs:
 
       # Signs with the shared bakery ecosystem signing key (same key that
       # signs index.json). BAKERY_MINISIGN_SEC_KEY_PATH is a *path on this
-      # runner's disk* (hestia has persistent storage), not the key
+      # runner's disk* (this runner has persistent storage), not the key
       # contents. Dormant (binaries ship unsigned) until that secret is
       # provisioned for this repo.
       - name: sign release binaries

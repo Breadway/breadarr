@@ -250,10 +250,21 @@
     }
 
     @media (max-width: 640px) {
-      .page-title { font-size: 16px; }
+      .page-title { font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .mobile-only { display: inline-flex; }
-      .topbar-right { width: 100%; flex-shrink: 1; }
-      .topbar-left { width: 100%; }
+      /* ARR-46: phones keep title, cycle status, Auth, Refresh and Add
+         Media. The daemon pill, the decorative Theme cycle button, the
+         keyboard shortcut help and the User Portal link collapse away
+         instead of wrapping the topbar to a second button row. Auth
+         stays reachable here because the sidebar footer holding the
+         other copy is hidden at this width. */
+      #daemon-pill { display: none; }
+      .topbar-secondary-extra, .theme-toggle { display: none; }
+      .topbar-right { width: 100%; flex-shrink: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .topbar-right::-webkit-scrollbar { display: none; }
+      .topbar-right .btn { flex: 0 0 auto; }
+      .topbar-left { width: 100%; flex-wrap: nowrap; gap: var(--space-sm); }
+      .sidebar { padding: var(--space-xs) var(--space-sm); gap: var(--space-xs); }
       /* One horizontal nav strip instead of three stacked rows: the
          section wrappers become a single flex line via display:contents. */
       .sidebar > div:nth-child(2) {
@@ -389,16 +400,16 @@
     <header class="topbar">
       <div class="topbar-left">
         <h1 class="page-title" id="topbar-title">Library</h1>
-        <span class="pill-badge pill-muted" id="daemon-pill" title="GET /health">daemon: ?</span>
-        <button type="button" class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" onclick="switchTab('health')">cycles: ?</button>
+        <span class="pill-badge pill-muted" id="daemon-pill" title="Daemon liveness check">daemon: ?</span>
+        <button type="button" class="pill-badge pill-muted mono" id="cycle-pill" title="Daemon cycle status" onclick="switchTab('health')">cycles: ?</button>
         <span class="pill-badge pill-muted mono" id="updated-pill" title="When the visible data was last loaded">updated: never</span>
       </div>
       <div class="topbar-right">
-        <button class="btn secondary mobile-only" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
+        <button class="btn secondary mobile-only theme-toggle" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
         <button class="btn secondary mobile-only" onclick="openAuthModal()" title="API bearer token">Auth</button>
         <button class="btn secondary" id="refresh-btn" onclick="refresh()" title="Refresh (R)">Refresh</button>
-        <button class="btn secondary" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
-        <a class="btn secondary" href="/request" style="text-decoration:none;">User Portal</a>
+        <button class="btn secondary topbar-secondary-extra" onclick="openHelpModal()" title="Keyboard shortcuts (?)"><kbd>?</kbd> Keys</button>
+        <a class="btn secondary topbar-secondary-extra" href="/request" style="text-decoration:none;">User Portal</a>
         <button class="btn suggested-action" onclick="switchTab('add')">+ Add Media</button>
       </div>
     </header>
@@ -432,7 +443,7 @@
             <input type="checkbox" id="toggle-rejected" onchange="renderCandidates()" style="accent-color:var(--accent);" />
             <span>Show gate-rejected</span>
           </label>
-          <button class="btn secondary" onclick="closeCandidates()">Esc</button>
+          <button class="btn secondary modal-close" onclick="closeCandidates()" aria-label="Close candidates dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
         </div>
       </div>
       <div class="modal-body" id="candidates-body"></div>
@@ -443,7 +454,7 @@
     <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-header">
         <div style="font-weight:700; font-size:16px;" id="help-title">Keyboard Shortcuts</div>
-        <button class="btn secondary" onclick="closeHelpModal()">Esc</button>
+        <button class="btn secondary modal-close" onclick="closeHelpModal()" aria-label="Close keyboard shortcuts dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body">
         <div class="boxed-list">
@@ -466,7 +477,7 @@
     <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div class="modal-header">
         <div style="font-weight:700; font-size:16px;" id="auth-title">Daemon API Token</div>
-        <button class="btn secondary" onclick="closeAuthModal()">Esc</button>
+        <button class="btn secondary modal-close" onclick="closeAuthModal()" aria-label="Close API token dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body">
         <div class="dim">
@@ -789,15 +800,18 @@
       const h = state.healthDetail;
       const el = document.getElementById('cycle-pill');
       if (!h) { el.textContent = 'cycles: ?'; el.title = 'Daemon cycle status'; el.className = 'pill-badge pill-muted'; return; }
-      const bit = (name, c) => {
-        if (!c) return name + ' \u2013';
-        return name + (c.ok ? ' ok' : ' FAIL');
-      };
+      const bit = (name, c) => (c ? name + (c.ok ? ' ok' : ' FAIL') : null);
       const anyFail = [h.last_grab_cycle, h.last_import_cycle, h.last_search_cycle, h.last_upgrade_cycle, h.last_transcode_cycle]
         .filter(Boolean).some(c => !c.ok);
-      el.textContent = bit('grab', h.last_grab_cycle) + ' \u00b7 ' + bit('import', h.last_import_cycle) + ' \u00b7 ' +
-        bit('search', h.last_search_cycle) + ' \u00b7 ' + bit('upgrade', h.last_upgrade_cycle) + ' \u00b7 ' + bit('av1', h.last_transcode_cycle) +
-        (h.search_halted ? ' \u00b7 search HALTED' : '');
+      const parts = [
+        bit('grab', h.last_grab_cycle),
+        bit('import', h.last_import_cycle),
+        bit('search', h.last_search_cycle),
+        bit('upgrade', h.last_upgrade_cycle),
+        bit('av1', h.last_transcode_cycle),
+      ].filter(Boolean);
+      if (h.search_halted) parts.push('search HALTED');
+      el.textContent = parts.length ? parts.join(' \u00b7 ') : 'cycles: not run yet';
       el.title = el.textContent;
       el.className = 'pill-badge ' + (h.search_halted || anyFail ? 'pill-warn' : 'pill-ok');
     }
@@ -2113,7 +2127,7 @@
       return `
         <div class="view-stack">
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Recent Releases</span><span class="dim">grabbed_at DESC, max 200</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Recent Releases</span><span class="dim">Latest 200 releases</span></div>
             ${rows}
           </div>
         </div>`;
@@ -2131,6 +2145,14 @@
         ['Search Cycle', h.last_search_cycle], ['Upgrade Cycle', h.last_upgrade_cycle],
         ['Transcode Cycle', h.last_transcode_cycle]
       ] : [];
+      const anyCycleFail = cycles.some(([, c]) => !!c && !c.ok);
+      const cyclePill = !h
+        ? '<span class="pill-badge pill-muted">Status unknown</span>'
+        : h.search_halted
+          ? '<span class="pill-badge pill-warn">Search halted (max backoff)</span>'
+          : anyCycleFail
+            ? '<span class="pill-badge pill-err">A cycle failed</span>'
+            : '<span class="pill-badge pill-ok">Healthy</span>';
       const s = lh ? lh.summary : null;
       const totalRes = s ? (s.sd_count + s.hd_720p_count + s.full_hd_1080p_count + s.uhd_4k_count) || 1 : 1;
       const pct = n => ((n / totalRes) * 100).toFixed(1);
@@ -2146,7 +2168,7 @@
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);">
               <span style="font-weight:700;">Background Pipeline Cycles</span>
-              ${h && h.search_halted ? '<span class="pill-badge pill-warn">Search halted (max backoff)</span>' : '<span class="pill-badge pill-ok">Healthy</span>'}
+              ${cyclePill}
             </div>
             ${cycles.map(([name, c]) => `
               <div class="list-row">
@@ -2184,7 +2206,7 @@
             </div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">from media_file_probe \u00b7 click a row to open its show or episode</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Flagged Files</span><span class="dim">Files needing attention \u00b7 click a row to open its show or episode</span></div>
             ${flags.map(([label, files, cls]) => files.map(f => `
               <div class="list-row clickable" tabindex="0" role="button" data-open-episode="${f.media_item_id}" data-open-episode-id="${f.episode_id == null ? '' : f.episode_id}" aria-label="Open ${escHtml(f.media_title)}${f.episode_label ? ' ' + escHtml(f.episode_label) : ''} details" onclick="openEpisode(${f.media_item_id}, ${f.episode_id == null ? 'null' : f.episode_id})">
                 <div style="min-width:0;">

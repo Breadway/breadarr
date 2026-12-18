@@ -435,6 +435,65 @@ mod tests {
     }
 
     #[test]
+    fn portal_has_no_theme_swatches_and_small_headers_collapse() {
+        // ARR-46: household portal users no longer get the developer
+        // accent picker on the login screen or in the signed-in header,
+        // and neither header wraps to three rows on a phone. The
+        // swatches stay where they belong: the admin sidebar footer.
+        assert!(!PORTAL_TEMPLATE.contains("theme-swatch"));
+        assert!(!PORTAL_TEMPLATE.contains("themeSwatches"));
+        assert!(!PORTAL_TEMPLATE.contains("bread-theme accent:"));
+        assert_eq!(occurrences(ADMIN_TEMPLATE, "data-palette="), 4);
+        // Portal phones: brand plus actions on row one, nav on row two.
+        assert!(PORTAL_TEMPLATE.contains(".portal-header-left { display: contents; }"));
+        assert!(PORTAL_TEMPLATE.contains(".portal-brand-sub { display: none; }"));
+        assert!(PORTAL_TEMPLATE.contains(".portal-user-pill"));
+        // Admin phones: secondary topbar controls and the daemon pill
+        // collapse instead of wrapping to another button row.
+        assert!(ADMIN_TEMPLATE.contains(".topbar-secondary-extra, .theme-toggle { display: none; }"));
+        assert!(ADMIN_TEMPLATE.contains("#daemon-pill { display: none; }"));
+        assert!(ADMIN_TEMPLATE.contains("topbar-secondary-extra"));
+        // Modal closers lead with an X everywhere, with the Esc hint
+        // present in markup but hidden for coarse (touch) pointers in
+        // the shared stylesheet, where a keyboard cannot be assumed.
+        for html in [ADMIN_TEMPLATE, PORTAL_TEMPLATE] {
+            assert!(html.contains("modal-close"), "missing modal close button");
+            assert!(html.contains("&times;"), "missing X close glyph");
+            assert!(!html.contains(">Esc</button>"), "bare Esc close label remains");
+        }
+        assert!(SHARED_CSS.contains("@media (pointer: coarse)"));
+        assert!(SHARED_CSS.contains(".esc-hint { display: none; }"));
+    }
+
+    #[test]
+    fn admin_chrome_uses_plain_english_for_pipeline_and_health() {
+        // ARR-47: implementation details belong in logs and API
+        // responses, not in chrome the operator reads. The quality
+        // header already landed as Scoring Weights with an earlier
+        // batch; pin it here along with the remaining strings.
+        assert!(!ADMIN_TEMPLATE.contains("PUT /quality-profiles"));
+        assert!(!ADMIN_TEMPLATE.contains("(full replacement)"));
+        assert!(ADMIN_TEMPLATE.contains(": Scoring Weights <span"));
+        assert!(!ADMIN_TEMPLATE.contains("grabbed_at DESC, max 200"));
+        assert!(ADMIN_TEMPLATE.contains("Latest 200 releases"));
+        assert!(!ADMIN_TEMPLATE.contains("from media_file_probe"));
+        assert!(ADMIN_TEMPLATE.contains("Files needing attention"));
+        assert!(!ADMIN_TEMPLATE.contains("title=\"GET /health\""));
+        assert!(!ADMIN_TEMPLATE.contains("title=\"GET /health/detail\""));
+        // Never-run cycles are omitted from the pill rather than
+        // rendered as a bare trailing dash, with a plain fallback
+        // when no cycle has run at all.
+        assert!(!ADMIN_TEMPLATE.contains("\\u2013"));
+        assert!(ADMIN_TEMPLATE.contains("'cycles: not run yet'"));
+        assert!(ADMIN_TEMPLATE.contains("parts.join("));
+        // The health header pill reflects any failed cycle, not only
+        // a halted search, and admits unknown status before data loads.
+        assert!(ADMIN_TEMPLATE.contains("const anyCycleFail = cycles.some("));
+        assert!(ADMIN_TEMPLATE.contains("A cycle failed"));
+        assert!(ADMIN_TEMPLATE.contains("Status unknown"));
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_TEMPLATE.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_TEMPLATE.contains("<title>breadarr requests</title>"));

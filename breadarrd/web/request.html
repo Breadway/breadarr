@@ -48,6 +48,8 @@
       max-width: 1180px; margin: 0 auto; display: flex; align-items: center;
       justify-content: space-between; gap: var(--space-lg); flex-wrap: wrap;
     }
+    .portal-header-left { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; min-width: 0; }
+    .portal-header-actions { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
     .portal-nav { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
     .portal-tab {
       display: inline-flex; align-items: center; gap: 6px;
@@ -84,9 +86,6 @@
       padding: var(--space-sm) var(--space-md); background: var(--surface-sunk);
       border: 1px solid var(--border); border-radius: var(--radius-secondary);
     }
-
-    .theme-swatches { margin-top: 0; }
-    .theme-swatch { width: 18px; height: 18px; }
 
     .modal {
       background: var(--surface); color: var(--on-surface);
@@ -136,9 +135,18 @@
         padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
         gap: var(--space-md);
       }
-      /* One scrollable nav row instead of a three-line wrap: the header
-         was eating a fifth of a small phone's height. */
+      /* Two compact header rows on phones: brand and account actions
+         share the first row, and the nav strip takes the second row.
+         The header used to wrap to three or four rows before content
+         even started (ARR-46). */
+      .portal-header-inner { flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+      .portal-header-left { display: contents; }
+      .portal-brand { order: 1; flex: 1 1 auto; min-width: 0; }
+      .portal-brand-sub { display: none; }
+      .portal-header-actions { order: 2; flex-wrap: nowrap; gap: var(--space-xs); flex: 0 0 auto; }
+      .portal-user-pill { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .portal-nav {
+        order: 3;
         width: 100%;
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -146,13 +154,6 @@
       }
       .portal-nav::-webkit-scrollbar { display: none; }
       .portal-tab { flex: 0 0 auto; white-space: nowrap; }
-      /* Bigger hit area without growing the visible colour dot. */
-      .theme-swatch {
-        width: 34px; height: 34px;
-        background-clip: content-box;
-        padding: 6px;
-        box-sizing: border-box;
-      }
       .discover-grid { grid-template-columns: 1fr; }
       .request-card, .media-card { padding: var(--space-md); }
       .toast { left: var(--space-md); right: var(--space-md); bottom: var(--space-md); max-width: none; }
@@ -174,7 +175,7 @@
           <div style="font-weight:700; font-size:16px;" id="req-modal-title">Request</div>
           <div class="dim" id="req-modal-sub"></div>
         </div>
-        <button class="btn secondary" onclick="closeRequestModal()">Esc</button>
+        <button class="btn secondary modal-close" onclick="closeRequestModal()" aria-label="Close request dialog"><span class="modal-close-x" aria-hidden="true">&times;</span><span class="esc-hint">Esc</span></button>
       </div>
       <div class="modal-body" id="req-modal-body"></div>
     </div>
@@ -465,12 +466,6 @@
     // ---------------------------------------------------------------------
     // Rendering
     // ---------------------------------------------------------------------
-    function themeSwatches() {
-      return Object.entries(PALETTES).map(([k, p]) =>
-        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}" aria-label="${p.label} accent" aria-pressed="${currentPalette === k}"></button>`
-      ).join('');
-    }
-
     function renderLogin() {
       return `
         <div class="auth-screen">
@@ -498,11 +493,7 @@
               Credentials are checked directly by your Jellyfin server and never stored by breadarr.
             </div>
           </div>
-          <div style="display:flex; align-items:center; gap:var(--space-md);">
-            <span class="dim">bread-theme accent:</span>
-            <div class="theme-swatches">${themeSwatches()}</div>
-            <a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in, not your Jellyfin login. Household accounts will be asked for credentials they do not have.">Admin console</a>
-          </div>
+          <a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in, not your Jellyfin login. Household accounts will be asked for credentials they do not have.">Admin console</a>
         </div>
       `;
     }
@@ -746,12 +737,12 @@
       return `
         <header class="portal-header">
           <div class="portal-header-inner">
-            <div style="display:flex; align-items:center; gap:var(--space-lg); flex-wrap:wrap;">
-              <div class="brand-row">
+            <div class="portal-header-left">
+              <div class="brand-row portal-brand">
                 <div class="brand-mark" style="width:32px;height:32px;font-size:15px;">B</div>
                 <div>
                   <div style="font-weight:700; font-size:16px;">breadarr requests</div>
-                  <div class="dim mono" style="margin-top:-2px;">Jellyfin Media Portal</div>
+                  <div class="dim mono portal-brand-sub" style="margin-top:-2px;">Jellyfin Media Portal</div>
                 </div>
               </div>
               <nav class="portal-nav" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
@@ -760,9 +751,8 @@
                 <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" id="portal-tab-shared" role="tab" aria-selected="${state.portalTab === 'shared'}" aria-controls="portal-main" tabindex="${state.portalTab === 'shared' ? '0' : '-1'}" onclick="goPortalTab('shared')">Household Feed</button>
               </nav>
             </div>
-            <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
-              <div class="theme-swatches">${themeSwatches()}</div>
-              <span class="pill-badge pill-jellyfin">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
+            <div class="portal-header-actions">
+              <span class="pill-badge pill-jellyfin portal-user-pill">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
               ${user.is_admin ? '<a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in on top of Jellyfin.">Admin console</a>' : ''}
               <button class="btn secondary" onclick="doLogout()">Sign out</button>
             </div>

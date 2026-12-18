@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -313,6 +313,15 @@ pub struct DaemonConfig {
     /// characters so a length-oracle of short guesses is useless.
     #[serde(default)]
     pub api_token: String,
+    /// Path to a file holding the bearer token as a single line. Used
+    /// only when `api_token` is empty: an explicit `api_token` always
+    /// wins and the file is not read. The file is read at config load,
+    /// so a rendered secret cache can supply the token without a
+    /// plaintext copy in this config. A configured file that cannot be
+    /// read, or whose contents are not a single token line, fails
+    /// config load instead of starting without authentication.
+    #[serde(default)]
+    pub api_token_file: String,
 }
 
 impl Default for DaemonConfig {
@@ -323,6 +332,7 @@ impl Default for DaemonConfig {
             db_path: default_db_path(),
             model_dir: default_model_dir(),
             api_token: String::new(),
+            api_token_file: String::new(),
         }
     }
 }
@@ -673,9 +683,40 @@ impl Config {
         }
 
         let raw = fs::read_to_string(&path)?;
-        let cfg: Config = toml::from_str(&raw)?;
+        let mut cfg: Config = toml::from_str(&raw)?;
+        cfg.resolve_api_token_from_file()?;
         cfg.validate()?;
         Ok(cfg)
+    }
+
+    /// Fill `daemon.api_token` from `daemon.api_token_file` when no
+    /// explicit token is configured. Fail closed: a configured token
+    /// file that is unreadable, empty, or not a single token line is a
+    /// load error, never a silent fall back to an unauthenticated
+    /// start. Error messages name the path only and never carry file
+    /// contents, so a token cannot leak into logs through this path.
+    /// Trailing CR or LF characters are trimmed as the line ending;
+    /// any other whitespace or control character, including a second
+    /// line, makes the file malformed.
+    fn resolve_api_token_from_file(&mut self) -> Result<()> {
+        if !self.daemon.api_token.is_empty() || self.daemon.api_token_file.is_empty() {
+            return Ok(());
+        }
+        let path = expand_home(&self.daemon.api_token_file);
+        let raw = fs::read_to_string(&path).with_context(|| {
+            format!(
+                "daemon.api_token_file could not be read: {}",
+                path.display()
+            )
+        })?;
+        let token = raw.trim_end_matches(['\r', '\n']);
+        anyhow::ensure!(
+            !token.is_empty() && !token.chars().any(|c| c.is_whitespace() || c.is_control()),
+            "daemon.api_token_file must contain a single token line: {}",
+            path.display()
+        );
+        self.daemon.api_token = token.to_string();
+        Ok(())
     }
 
     /// Rejects values that are individually syntactically valid TOML but
@@ -948,6 +989,102 @@ mod tests {
         let mut cfg = Config::default();
         cfg.daemon.api_token = "tooshort".into();
         assert!(cfg.validate().is_err());
+    }
+
+    fn token_file_cfg(name: &str, contents: Option<&str>) -> (Config, PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "breadarr-arr-46-47-36-19-test-{name}-{}-token",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        if let Some(contents) = contents {
+            fs::write(&path, contents).unwrap();
+        }
+        let mut cfg = Config::default();
+        cfg.daemon.api_token_file = path.to_string_lossy().into_owned();
+        (cfg, path)
+    }
+
+    #[test]
+    fn api_token_file_supplies_token_when_api_token_empty() {
+        let (mut cfg, path) = token_file_cfg("supplies", Some("file-token-value-123456\n"));
+        cfg.daemon.listen_addr = "0.0.0.0:7879".into();
+        cfg.resolve_api_token_from_file().unwrap();
+        let resolved_matches = cfg.daemon.api_token == "file-token-value-123456";
+        cfg.validate().unwrap();
+        let _ = fs::remove_file(&path);
+        assert!(resolved_matches);
+    }
+
+    #[test]
+    fn api_token_file_missing_file_is_rejected() {
+        let (mut cfg, path) = token_file_cfg("missing", None);
+        let err = cfg.resolve_api_token_from_file().unwrap_err();
+        let _ = fs::remove_file(&path);
+        assert!(format!("{err:#}").contains("daemon.api_token_file"));
+    }
+
+    #[test]
+    fn api_token_file_empty_or_blank_file_is_rejected() {
+        for (name, contents) in [("empty", ""), ("newline", "\n"), ("blank", "   \n")] {
+            let (mut cfg, path) = token_file_cfg(name, Some(contents));
+            assert!(cfg.resolve_api_token_from_file().is_err());
+            let _ = fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn api_token_file_malformed_contents_are_rejected_without_leaking() {
+        for (name, contents) in [
+            ("multiline", "file-token-value-123456\nsecond-line-123456\n"),
+            ("spaces", "file token value 123456\n"),
+        ] {
+            let (mut cfg, path) = token_file_cfg(name, Some(contents));
+            let err = cfg.resolve_api_token_from_file().unwrap_err();
+            let shown = format!("{err:#}");
+            let _ = fs::remove_file(&path);
+            assert!(shown.contains("daemon.api_token_file"));
+            assert!(!shown.contains("file-token-value"));
+            assert!(!shown.contains("second-line"));
+        }
+    }
+
+    #[test]
+    fn api_token_wins_over_api_token_file() {
+        let (mut cfg, path) = token_file_cfg("wins", Some("file-token-value-123456\n"));
+        cfg.daemon.api_token = "config-token-value-123456".into();
+        cfg.resolve_api_token_from_file().unwrap();
+        let config_won = cfg.daemon.api_token == "config-token-value-123456";
+        cfg.validate().unwrap();
+        let _ = fs::remove_file(&path);
+        assert!(config_won);
+
+        // Precedence means the file is not read at all when an explicit
+        // token exists, so a missing file cannot break that case.
+        let (mut cfg, path) = token_file_cfg("wins-missing", None);
+        cfg.daemon.api_token = "config-token-value-123456".into();
+        cfg.resolve_api_token_from_file().unwrap();
+        let _ = fs::remove_file(&path);
+        assert!(cfg.daemon.api_token == "config-token-value-123456");
+    }
+
+    #[test]
+    fn api_token_file_short_token_is_rejected_by_validation() {
+        let (mut cfg, path) = token_file_cfg("short", Some("short-token\n"));
+        cfg.resolve_api_token_from_file().unwrap();
+        let err = cfg.validate().unwrap_err();
+        let shown = format!("{err:#}");
+        let _ = fs::remove_file(&path);
+        assert!(!shown.contains("short-token"));
+    }
+
+    #[test]
+    fn api_token_file_parses_from_toml() {
+        let cfg: Config =
+            toml::from_str("[daemon]\napi_token_file = \"/run/secrets/breadarr-api-token\"\n")
+                .unwrap();
+        assert!(cfg.daemon.api_token_file == "/run/secrets/breadarr-api-token");
+        assert!(cfg.daemon.api_token.is_empty());
     }
 
     #[test]

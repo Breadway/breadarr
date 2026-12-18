@@ -16,6 +16,12 @@ model_dir = "~/.cache/breadarr/models/all-MiniLM-L6-v2"
 # is no TLS. /health is always exempt (liveness only). /health/detail
 # carries cycle info and is authenticated when this token is set.
 api_token = ""
+# Alternative: read the token from a file holding a single line. Used only
+# when api_token above is empty, so a rendered secret cache can supply the
+# token without a plaintext copy in this config. A configured file that is
+# missing, empty, or malformed stops startup instead of falling back to no
+# auth. The file should be readable only by the daemon account.
+# api_token_file = "/var/lib/breadway-secrets/breadarr-api-token"
 
 [qbit]
 base_url = "http://127.0.0.1:8090"
