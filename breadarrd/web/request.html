@@ -723,8 +723,8 @@
               placeholder="Search TV shows, anime, and movies to request..."
               value="${escHtml(state.searchQuery)}"
               oninput="onSearchInput(this.value)"
-              onkeydown="if(event.key==='Enter') runSearch()" />
-            <button class="btn" onclick="runSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
+              onkeydown="if(event.key==='Enter') submitSearch()" />
+            <button class="btn" onclick="submitSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
           </div>
           <div class="dim" style="margin-top:var(--space-sm);">
             Searches TVDB and TMDB together and marks titles already in your library or already requested.
@@ -815,29 +815,55 @@
     }
 
     let searchDebounce = null;
+    let searchSeq = 0;
+    function restoreDiscoverFocus() {
+      const input = document.getElementById('discover-search');
+      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    }
     function onSearchInput(value) {
       state.searchQuery = value;
       clearTimeout(searchDebounce);
+      searchSeq += 1;
+      if (!value.trim()) {
+        state.searchResults = [];
+        state.searchLoading = false;
+        render();
+        restoreDiscoverFocus();
+        return;
+      }
       searchDebounce = setTimeout(runSearch, 450);
+    }
+    function submitSearch() {
+      clearTimeout(searchDebounce);
+      runSearch();
     }
 
     async function runSearch() {
+      const seq = ++searchSeq;
       const q = state.searchQuery.trim();
-      if (!q) { state.searchResults = []; render(); return; }
+      if (!q) {
+        state.searchResults = [];
+        state.searchLoading = false;
+        render();
+        restoreDiscoverFocus();
+        return;
+      }
       state.searchLoading = true;
       render();
       try {
-        state.searchResults = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        const results = (await api('/portal/search?q=' + encodeURIComponent(q))) || [];
+        if (seq !== searchSeq) return;
+        state.searchResults = results;
         state.actionError = '';
       } catch (e) {
+        if (seq !== searchSeq) return;
         state.searchResults = [];
         state.actionError = e.message;
         toast(e.message, true);
       }
       state.searchLoading = false;
       render();
-      const input = document.getElementById('discover-search');
-      if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      restoreDiscoverFocus();
     }
 
     function openRequestModalByKey(kind, externalId) {
