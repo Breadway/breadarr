@@ -1403,6 +1403,8 @@ mod tests {
     fn flagged(title: &str) -> FlaggedFile {
         FlaggedFile {
             episode_file_id: 1,
+            media_item_id: 1,
+            episode_id: None,
             media_title: title.to_string(),
             episode_label: None,
             path: "/x".to_string(),
@@ -1416,6 +1418,8 @@ mod tests {
         report.corrupt_files.push(flagged("A"));
         report.corrupt_files.push(flagged("B"));
         report.duplicate_groups.push(DuplicateGroup {
+            media_item_id: 3,
+            episode_id: None,
             media_title: "C".into(),
             episode_label: None,
             paths: vec!["/a".into(), "/b".into()],

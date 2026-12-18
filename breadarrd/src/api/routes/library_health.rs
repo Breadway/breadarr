@@ -8,7 +8,7 @@ use rusqlite::Connection;
 
 use crate::api::AppState;
 
-/// Every flag category shares the same shape (id/title/episode-label/path),
+/// Every flag category shares the same shape (ids/title/episode-label/path),
 /// resolved through the same TV-or-movie join every time: `episode_id` is
 /// set for a TV file (join via `episode`→`media_item`) and NULL for a movie
 /// file (join `media_item` directly via `episode_file.media_item_id`), the
@@ -19,7 +19,9 @@ const FLAGGED_FILE_SELECT: &str = "
            CASE WHEN ef.episode_id IS NOT NULL
                 THEN 'S' || printf('%02d', e.season_number) || 'E' || printf('%02d', e.episode_number)
                 ELSE NULL END AS episode_label,
-           ef.path
+           ef.path,
+           COALESCE(mi_direct.id, mi_ep.id) AS media_item_id,
+           ef.episode_id
     FROM episode_file ef
     JOIN media_file_probe p ON p.episode_file_id = ef.id
     LEFT JOIN media_item mi_direct ON mi_direct.id = ef.media_item_id
@@ -36,6 +38,8 @@ fn fetch_flagged(conn: &Connection, where_clause: &str) -> rusqlite::Result<Vec<
             media_title: row.get(1)?,
             episode_label: row.get(2)?,
             path: row.get(3)?,
+            media_item_id: row.get(4)?,
+            episode_id: row.get(5)?,
         })
     })?;
     rows.collect()
@@ -47,7 +51,9 @@ fn fetch_duplicate_groups(conn: &Connection) -> rusqlite::Result<Vec<DuplicateGr
     let mut stmt = conn.prepare(
         "SELECT m.title,
                 'S' || printf('%02d', e.season_number) || 'E' || printf('%02d', e.episode_number),
-                group_concat(ef.path, '||')
+                group_concat(ef.path, '||'),
+                m.id,
+                ef.episode_id
          FROM episode_file ef
          JOIN episode e ON e.id = ef.episode_id
          JOIN media_item m ON m.id = e.media_item_id
@@ -61,13 +67,15 @@ fn fetch_duplicate_groups(conn: &Connection) -> rusqlite::Result<Vec<DuplicateGr
                 media_title: row.get(0)?,
                 episode_label: row.get(1)?,
                 paths: paths.split("||").map(str::to_string).collect(),
+                media_item_id: row.get(3)?,
+                episode_id: row.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?,
     );
 
     let mut stmt = conn.prepare(
-        "SELECT m.title, group_concat(ef.path, '||')
+        "SELECT m.title, group_concat(ef.path, '||'), m.id
          FROM episode_file ef
          JOIN media_item m ON m.id = ef.media_item_id
          WHERE ef.episode_id IS NULL
@@ -81,6 +89,8 @@ fn fetch_duplicate_groups(conn: &Connection) -> rusqlite::Result<Vec<DuplicateGr
                 media_title: row.get(0)?,
                 episode_label: None,
                 paths: paths.split("||").map(str::to_string).collect(),
+                media_item_id: row.get(2)?,
+                episode_id: None,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?,
@@ -252,11 +262,15 @@ mod tests {
         assert_eq!(under_quality.len(), 1);
         assert_eq!(under_quality[0].media_title, "Some Show");
         assert_eq!(under_quality[0].episode_label.as_deref(), Some("S02E05"));
+        assert_eq!(under_quality[0].media_item_id, 1);
+        assert_eq!(under_quality[0].episode_id, Some(1));
 
         let no_english = fetch_flagged(&conn, "p.flag_no_english_audio = 1").unwrap();
         assert_eq!(no_english.len(), 1);
         assert_eq!(no_english[0].media_title, "Some Movie");
         assert_eq!(no_english[0].episode_label, None);
+        assert_eq!(no_english[0].media_item_id, 2);
+        assert_eq!(no_english[0].episode_id, None);
     }
 
     #[test]
@@ -283,11 +297,15 @@ mod tests {
             .find(|g| g.media_title == "Some Show")
             .unwrap();
         assert_eq!(tv_group.paths.len(), 2);
+        assert_eq!(tv_group.media_item_id, 1);
+        assert_eq!(tv_group.episode_id, Some(1));
         let movie_group = groups
             .iter()
             .find(|g| g.media_title == "Some Movie")
             .unwrap();
         assert_eq!(movie_group.paths.len(), 2);
+        assert_eq!(movie_group.media_item_id, 2);
+        assert_eq!(movie_group.episode_id, None);
     }
 
     #[test]
