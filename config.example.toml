@@ -159,12 +159,14 @@ verify_sample_secs = 20.0
 
 [web]
 # breadarrd serves both web UIs itself:
-#   /          admin console (library, requests, review, health, profiles)
-#   /request   Jellyfin-backed user request portal
+#   /          Jellyfin request portal (also at /request)
+#   /admin     Admin console
 # Sign-in for the portal verifies credentials against jellyfin.base_url
 # above; breadarr stores no password, only an in-memory session cookie.
 # Off by default: set true to enable the user portal.
 enabled = true
+# Optional browser-facing Jellyfin launch page for ready requests.
+# jellyfin_watch_url = "https://jellyfin.example.com/web/"
 # Extra Jellyfin usernames treated as breadarr admins. Jellyfin's own
 # IsAdministrator policy already grants admin; this is for household
 # accounts that should approve requests without being Jellyfin admins.

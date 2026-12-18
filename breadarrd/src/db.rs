@@ -444,6 +444,13 @@ pub fn init(conn: &Connection) -> anyhow::Result<()> {
     // The single `season_number` column keeps the legacy one season case;
     // this column carries multi season selections from the portal picker.
     add_column_if_missing(conn, "media_request", "season_numbers", "TEXT")?;
+    for table in ["media_item", "media_request"] {
+        add_column_if_missing(conn, table, "poster_url", "TEXT")?;
+        add_column_if_missing(conn, table, "overview", "TEXT")?;
+    }
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_movie_file_media_id ON episode_file(media_item_id) WHERE episode_id IS NULL;",
+    )?;
 
     // Extra per-file metadata beyond the original probe columns: kept as
     // its own batch of `add_column_if_missing` calls (rather than folded

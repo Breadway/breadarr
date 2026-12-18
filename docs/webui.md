@@ -17,3 +17,31 @@ renderer and its content security policy restrict artwork to the provider
 hosts. If artwork is absent, blocked by the network, or fails to load, the
 same size title tile remains. Search and request actions do not depend on
 images loading.
+
+New requests and catalog additions retain the artwork URL and synopsis
+returned for the chosen title. Approval carries that information into the
+library. Existing titles without saved artwork use fallbacks; starting the
+daemon and opening a library view do not trigger a metadata backfill.
+
+Set `web.jellyfin_watch_url` to the browser-facing Jellyfin page to show a
+Watch action on ready requests. It opens Jellyfin rather than claiming to
+know the Jellyfin item ID. Breadarr never publishes its private Jellyfin
+connection setting as a browser link.
+
+## Local verification
+
+The daemon tests cover the embedded web contracts, permissions, and
+completeness data. For rendered desktop and phone frames, build `breadarrd`
+and run the browser smoke with Chromium and Python `websocket-client`:
+
+```sh
+cargo test --locked -p breadarrd api::routes::web::tests
+cargo build --locked -p breadarrd
+python breadarrd/tests/web-browser-smoke.py target/debug/breadarrd /tmp/arr-62-web
+```
+
+The smoke uses a disposable SQLite library and a local Jellyfin login
+fixture. It substitutes catalog, seasons, artwork, and candidate lookups
+without contacting external providers. Other requests, including creating
+and approving a request, changing monitoring, rejecting a review entry,
+and saving a profile, go through the running daemon and its actual API.

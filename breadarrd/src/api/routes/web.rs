@@ -382,7 +382,7 @@ mod tests {
             "role=\"switch\"",
             "aria-checked=",
             "tabindex=\"0\"",
-            "data-open-detail",
+            "<button class=\"library-open\"",
             "data-open-profile",
             "for=\"auth-token-input\"",
             "nav-tab-",

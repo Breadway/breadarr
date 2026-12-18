@@ -23,6 +23,7 @@ pub struct PortalSession {
 impl PortalSession {
     pub fn user(&self) -> PortalUser {
         PortalUser {
+            watch_url: None,
             username: self.username.clone(),
             is_admin: self.is_admin,
             jellyfin_user_id: self.jellyfin_user_id.clone(),

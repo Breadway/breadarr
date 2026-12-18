@@ -7,6 +7,54 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
+/// Catalog artwork is a display hint only. Keep only canonical artwork
+/// origins and strip query strings so credentials are never saved or sent.
+pub fn web_poster_url(raw: Option<&str>) -> Option<String> {
+    let raw = raw?;
+    if raw.len() > 2048 {
+        return None;
+    }
+    let mut url = reqwest::Url::parse(raw).ok()?;
+    let valid_path = match url.host_str() {
+        Some("image.tmdb.org") => url.path().starts_with("/t/p/"),
+        Some("artworks.thetvdb.com" | "thetvdb.com") => url.path().starts_with("/banners/"),
+        _ => false,
+    };
+    if url.scheme() != "https"
+        || !valid_path
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url.into())
+}
+
+pub fn web_overview(raw: Option<&str>) -> Option<String> {
+    let value = raw?.trim();
+    (!value.is_empty()).then(|| value.chars().take(2000).collect())
+}
+
+pub fn save_web_artwork(
+    conn: &Connection,
+    media_id: i64,
+    poster_url: Option<&str>,
+    overview: Option<&str>,
+) -> Result<()> {
+    let poster = web_poster_url(poster_url);
+    let overview = web_overview(overview);
+    if poster.is_some() || overview.is_some() {
+        conn.execute(
+            "UPDATE media_item SET poster_url = COALESCE(?2, poster_url), overview = COALESCE(?3, overview) WHERE id = ?1",
+            params![media_id, poster, overview],
+        )?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeriesSearchResult {
     pub external_id: String,
@@ -290,6 +338,27 @@ pub fn insert_movie(
 mod tests {
     use super::*;
     use crate::db;
+
+    #[test]
+    fn web_artwork_keeps_only_catalog_images_without_credentials() {
+        assert_eq!(
+            web_poster_url(Some("https://image.tmdb.org/t/p/w342/a.jpg?key=value#art")).as_deref(),
+            Some("https://image.tmdb.org/t/p/w342/a.jpg")
+        );
+        assert_eq!(
+            web_poster_url(Some("https://artworks.thetvdb.com/banners/a.jpg")).as_deref(),
+            Some("https://artworks.thetvdb.com/banners/a.jpg")
+        );
+        for url in [
+            "http://image.tmdb.org/t/p/a.jpg",
+            "https://image.tmdb.org.example.org/t/p/a.jpg",
+            "https://user@image.tmdb.org/t/p/a.jpg",
+            "https://thetvdb.com/other",
+            "https://image.tmdb.org:81/t/p/a.jpg",
+        ] {
+            assert_eq!(web_poster_url(Some(url)), None);
+        }
+    }
 
     fn conn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();

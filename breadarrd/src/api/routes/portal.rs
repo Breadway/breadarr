@@ -109,6 +109,7 @@ pub async fn login(
         username: jellyfin_user.name,
         is_admin,
         jellyfin_user_id: Some(jellyfin_user.id),
+        watch_url: watch_url(&state),
     };
     Ok((headers, Json(PortalLoginResponse { user })))
 }
@@ -127,14 +128,31 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> impl I
     (response_headers, StatusCode::NO_CONTENT)
 }
 
-pub async fn me(Extension(principal): Extension<Principal>) -> Json<PortalUser> {
+fn watch_url(state: &AppState) -> Option<String> {
+    let url = reqwest::Url::parse(state.config.web.jellyfin_watch_url.as_deref()?).ok()?;
+    (matches!(url.scheme(), "https" | "http")
+        && url.host().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then(|| url.into())
+}
+
+pub async fn me(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+) -> Json<PortalUser> {
     match principal {
         Principal::Admin => Json(PortalUser {
             username: "api-token".into(),
             is_admin: true,
             jellyfin_user_id: None,
+            watch_url: None,
         }),
-        Principal::User(session) => Json(session.user()),
+        Principal::User(session) => {
+            let mut user = session.user();
+            user.watch_url = watch_url(&state);
+            Json(user)
+        }
     }
 }
 
@@ -261,9 +279,7 @@ pub struct PortalSeasonsParams {
 /// Groups a TVDB episode list into regular seasons with episode counts and
 /// aired date ranges. Season 0 holds specials, which the request flow
 /// cannot select (series requests start at season 1), so it is excluded.
-fn season_summaries(
-    episodes: &[crate::metadata::EpisodeInfo],
-) -> Vec<PortalSeasonSummary> {
+fn season_summaries(episodes: &[crate::metadata::EpisodeInfo]) -> Vec<PortalSeasonSummary> {
     use std::collections::BTreeMap;
     #[derive(Default)]
     struct Acc {

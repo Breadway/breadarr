@@ -531,6 +531,14 @@ pub async fn approve(
         }
     };
 
+    if let Err(error) = metadata::save_web_artwork(
+        &*state.conn.lock().await,
+        media_item_id,
+        row.poster_url.as_deref(),
+        row.overview.as_deref(),
+    ) {
+        tracing::warn!(%error, media_item_id, "could not save request artwork");
+    }
     spawn_search_after_approval(state, id, media_item_id);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -622,6 +630,8 @@ mod tests {
 
     fn create(kind: &str, season_number: Option<i64>, season_numbers: Vec<i64>) -> CreateMediaRequest {
         CreateMediaRequest {
+            poster_url: None,
+            overview: None,
             kind: kind.into(),
             external_id: "111".into(),
             title: "Show".into(),
@@ -669,6 +679,7 @@ mod tests {
     fn summary_with_download(state: &str) -> MediaRequestSummary {
         use breadarr_shared::dto::RequestDownload;
         MediaRequestSummary {
+            poster_url: None,
             id: 7,
             username: "maya".into(),
             kind: "movie".into(),

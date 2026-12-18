@@ -54,8 +54,10 @@ function catalogPoster(url, title, size = 'catalog-poster-full') {
   let artwork = '';
   try {
     const u = new URL(url);
-    if (['https://image.tmdb.org', 'https://artworks.thetvdb.com', 'https://thetvdb.com'].includes(u.origin)
-        && !u.username && !u.password) {
+    const pathPrefix = { 'https://image.tmdb.org': '/t/p/', 'https://artworks.thetvdb.com': '/banners/', 'https://thetvdb.com': '/banners/' }[u.origin];
+    if (pathPrefix && u.pathname.startsWith(pathPrefix) && !u.username && !u.password) {
+      u.search = '';
+      u.hash = '';
       artwork = `<img src="${escHtml(u.href)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`;
     }
   } catch (_) { /* No usable artwork. */ }
@@ -150,7 +152,7 @@ function closeDialog(dialog, background, fallbackFocus) {
   background.inert = false;
   const opener = dialogOpeners.get(dialog);
   dialogOpeners.delete(dialog);
-  (opener?.isConnected ? opener : fallbackFocus)?.focus();
+  (opener?.isConnected && !opener.disabled && !opener.closest('[hidden]') ? opener : fallbackFocus)?.focus();
   return true;
 }
 

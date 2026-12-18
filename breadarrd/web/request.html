@@ -55,6 +55,7 @@
     .portal-header-left { display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap; min-width: 0; }
     .portal-header-actions { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
     .portal-nav { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
+    .portal-tablist { display: flex; align-items: center; gap: 4px; }
     .portal-tab {
       display: inline-flex; align-items: center; gap: 6px;
       padding: var(--space-sm) var(--space-md); border-radius: var(--radius-secondary);
@@ -63,6 +64,7 @@
     .portal-tab:hover { background: rgba(245, 245, 245, 0.08); }
     .portal-tab.active { background: #ffffff16; color: var(--fg); }
     .portal-tab svg { display: none; }
+    .portal-tab.portal-account-mobile { display: none; }
 
     .portal-main {
       max-width: 1060px; width: 100%; margin: 0 auto; padding: 22px;
@@ -94,6 +96,7 @@
     .status-dot.waiting { color: var(--status-warn); }
     .status-dot.declined { color: #ffa49e; }
     .portal-user-pill { width: 30px; height: 30px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); border-radius: 50%; font-weight: 850; }
+    .portal-user-pill.portal-avatar-mobile { display: none; }
     .portal-brand { font-weight: 850; letter-spacing: -.01em; }
     .season-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .season-choice { display: flex; align-items: center; gap: 9px; border: 1px solid var(--border-strong); padding: 10px; border-radius: 10px; cursor: pointer; }
@@ -160,6 +163,15 @@
       .portal-tab { flex: 1; justify-content: center; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 11px; min-height: 48px; }
       .portal-tab.active { background: transparent; color: var(--accent); }
       .portal-tab svg { display: block; width: 20px; height: 20px; }
+      .portal-tablist { flex: 3; gap: 0; }
+      .portal-tab.portal-account-mobile { display: flex; flex: 1; }
+      .portal-user-pill.portal-avatar-mobile { display: grid; }
+      .portal-header-actions { display: none; }
+      .portal-header-actions.account-open {
+        display: flex; position: absolute; right: 8px; top: calc(100% + 6px);
+        background: var(--surface-elevated); border: 1px solid var(--border-strong);
+        border-radius: 12px; padding: 8px; box-shadow: 0 10px 30px #0008;
+      }
       .portal-title { font-size: 20px; }
       .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .request-card { padding: 12px; gap: 9px; }
@@ -228,6 +240,7 @@
         throw new Error("Can't reach the server - check your connection.");
       }
       if (res.status === 401 && !path.startsWith('/portal/auth/login')) {
+        closeRequestModal();
         state.signedIn = false;
         throw new Error('Please sign in again.');
       }
@@ -251,6 +264,7 @@
       searchResults: [],
       searchLoading: false,
       catalogKind: 'all',
+      accountOpen: false,
       loginPending: false,
       myRequests: [],
       feedRequests: [],
@@ -342,6 +356,7 @@
     window.addEventListener('hashchange', () => applyRouteFromHash(true));
 
     function goPortalTab(tab) {
+      if (state.accountOpen) { state.accountOpen = false; render(); }
       if (state.portalTab === tab) return;
       state.portalTab = tab;
       render();
@@ -462,6 +477,7 @@
       try { await api('/portal/auth/logout', { method: 'POST' }); } catch (_) {}
       state.signedIn = false;
       state.currentUser = null;
+      state.accountOpen = false;
       state.myRequests = [];
       state.feedRequests = [];
       state.confirmCancelId = null;
@@ -564,6 +580,8 @@
       const canCancel = personal && r.status === 'pending' && state.currentUser &&
         r.username === state.currentUser.username;
       const canModerate = state.currentUser && state.currentUser.is_admin && r.status === 'pending';
+      const watchUrl = personal && r.status === 'available' && /^https?:\/\//.test(state.currentUser?.watch_url || '')
+        ? state.currentUser.watch_url : '';
       const approveBusy = isPending('approve-' + r.id);
       const disapproveBusy = isPending('disapprove-' + r.id);
       const cancelBusy = isPending('cancel-' + r.id);
@@ -601,6 +619,7 @@
               </div>
             </div>
             <div style="display:flex; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">
+              ${watchUrl ? `<a class="btn secondary suggested-action" href="${escHtml(watchUrl)}" rel="noreferrer">Watch on Jellyfin</a>` : ''}
               ${canCancel && state.confirmCancelId !== r.id ? `<button class="btn secondary"${cancelBusy ? ' disabled' : ''} onclick="state.confirmCancelId=${r.id}; render();">Cancel Request</button>` : ''}
               ${canModerate ? `<button class="btn suggested-action secondary"${approveBusy || disapproveBusy ? ' disabled aria-busy="true"' : ''} onclick="approveRequest(${r.id})">${busyLabel('approve-' + r.id, 'Approving...', 'Approve')}</button>
                                <button class="btn destructive-action secondary"${approveBusy || disapproveBusy ? ' disabled' : ''} onclick="disapproveRequest(${r.id})">Disapprove</button>` : ''}
@@ -711,8 +730,15 @@
       if (tabEl) tabEl.focus();
     }
 
+    function togglePortalAccount() {
+      state.accountOpen = !state.accountOpen;
+      render();
+      if (state.accountOpen) document.querySelector('#portal-account-actions button')?.focus();
+    }
+
     function renderPortal() {
       const user = state.currentUser || { username: '?', is_admin: false };
+      const initial = escHtml(Array.from(user.username)[0]?.toUpperCase() || '?');
       let content = '';
       if (state.portalTab === 'discover') content = renderDiscover();
       else if (state.portalTab === 'requests') content = renderRequestList(state.myRequests, true);
@@ -723,18 +749,22 @@
           <div class="portal-header-inner">
             <div class="portal-header-left">
               <div class="brand-row portal-brand"><div class="brand-mark" aria-hidden="true">B</div> breadarr</div>
-              <nav class="portal-nav" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
+              <nav class="portal-nav" aria-label="Portal navigation">
+                <div class="portal-tablist" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
                 ${[
                   ['requests', 'My requests', '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'],
                   ['discover', 'Discover', '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.4-4.4"/>'],
                   ['shared', 'Household feed', '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.8"/><circle cx="9" cy="7" r="4"/>' ]
                 ].map(([key, label, icon]) => `<button class="portal-tab ${state.portalTab === key ? 'active' : ''}" id="portal-tab-${key}" role="tab" aria-selected="${state.portalTab === key}" aria-controls="portal-main" tabindex="${state.portalTab === key ? '0' : '-1'}" onclick="goPortalTab('${key}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${icon}</svg>${label}</button>`).join('')}
+                </div>
+                <button class="portal-tab portal-account-mobile" id="portal-account-btn" aria-controls="portal-account-actions" aria-expanded="${state.accountOpen}" onclick="togglePortalAccount()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg>Account</button>
               </nav>
             </div>
-            <div class="portal-header-actions">
-              <span class="portal-user-pill" title="${escHtml(user.username)}" aria-label="Signed in as ${escHtml(user.username)}">${escHtml(Array.from(user.username)[0]?.toUpperCase() || '?')}</span>
+            <span class="portal-user-pill portal-avatar-mobile" title="${escHtml(user.username)}" aria-label="Signed in as ${escHtml(user.username)}">${initial}</span>
+            <div class="portal-header-actions ${state.accountOpen ? 'account-open' : ''}" id="portal-account-actions">
+              <span class="portal-user-pill" title="${escHtml(user.username)}" aria-label="Signed in as ${escHtml(user.username)}">${initial}</span>
               ${user.is_admin ? '<a class="btn secondary" href="/admin" title="The operator console uses a separate sign in.">Admin console</a>' : ''}
-              <button class="btn secondary" onclick="doLogout()">Sign out</button>
+              <button class="btn secondary" id="portal-sign-out" onclick="doLogout()">Sign out</button>
             </div>
           </div>
         </header>
@@ -864,21 +894,21 @@
         restoreDiscoverFocus();
         return;
       }
-      searchDebounce = setTimeout(runSearch, 450);
+      searchDebounce = setTimeout(() => runSearch(true), 450);
     }
     function submitSearch() {
       clearTimeout(searchDebounce);
-      runSearch();
+      runSearch(document.activeElement?.id === 'discover-search');
     }
 
-    async function runSearch() {
+    async function runSearch(restoreFocus = false) {
       const seq = ++searchSeq;
       const q = state.searchQuery.trim();
       if (!q) {
         state.searchResults = [];
         state.searchLoading = false;
         render();
-        restoreDiscoverFocus();
+        if (restoreFocus) restoreDiscoverFocus();
         return;
       }
       state.searchLoading = true;
@@ -896,16 +926,16 @@
       }
       state.searchLoading = false;
       render();
-      restoreDiscoverFocus();
+      if (restoreFocus && (document.activeElement === document.body || document.activeElement?.id === 'discover-search')) restoreDiscoverFocus();
     }
 
     function openCatalogRequest(index) {
       const item = state.searchResults[index];
-      if (item) openRequestModal(item.kind, item.external_id, item.title, item.year, item.poster_url);
+      if (item) openRequestModal(item.kind, item.external_id, item.title, item.year, item.poster_url, item.overview);
     }
 
-    function openRequestModal(kind, externalId, title, year, posterUrl) {
-      state.requestTarget = { kind, external_id: externalId, title, year, preference: '' };
+    function openRequestModal(kind, externalId, title, year, posterUrl, overview) {
+      state.requestTarget = { kind, external_id: externalId, title, year, posterUrl, overview, preference: '' };
       state.requestSeasons = [];
       state.requestSeasonsLoading = kind === 'series';
       state.requestSeasonsError = '';
@@ -976,8 +1006,7 @@
       state.requestSeasonsLoading = true;
       state.requestSeasonsError = '';
       renderRequestModalBody();
-      const stillOpenForThisTitle = () =>
-        state.requestTarget && String(state.requestTarget.external_id) === forId;
+      const stillOpenForThisTitle = () => state.requestTarget === t;
       try {
         const seasons = await api('/portal/seasons?tvdb_id=' + encodeURIComponent(forId));
         if (!stillOpenForThisTitle()) return;
@@ -1050,7 +1079,7 @@
           const rows = state.requestSeasons.map(s => {
             const checked = state.requestSelectedSeasons.includes(s.season_number);
             const aired = s.first_air_date || s.latest_air_date
-              ? ` <span class="dim">aired ${escHtml(s.latest_air_date && s.first_air_date && s.latest_air_date !== s.first_air_date ? s.first_air_date + ' to ' + s.latest_air_date : (s.first_air_date || s.latest_air_date))}</span>`
+              ? ` <span class="dim">${seasonHasStarted(s, todayString()) ? 'Aired from' : 'Expected'} ${escHtml(s.first_air_date || s.latest_air_date)}</span>`
               : '';
             return `
               <label class="season-choice">
@@ -1133,6 +1162,8 @@
         external_id: String(t.external_id),
         title: t.title,
         year: t.year,
+        poster_url: t.posterUrl,
+        overview: t.overview,
         scope,
         season_number: season,
         season_numbers: seasonNumbers,
@@ -1165,7 +1196,12 @@
     document.addEventListener('keydown', (e) => {
       const modal = document.querySelector('.modal-backdrop.open .modal');
       if (e.key === 'Escape') {
-        closeRequestModal();
+        if (modal) closeRequestModal();
+        else if (state.accountOpen) {
+          state.accountOpen = false;
+          render();
+          document.getElementById('portal-account-btn')?.focus();
+        }
         return;
       }
       trapDialogTab(e, modal);

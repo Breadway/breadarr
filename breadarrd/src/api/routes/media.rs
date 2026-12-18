@@ -21,7 +21,13 @@ pub async fn list(
         .prepare(
             "SELECT m.id, m.kind, m.title, m.year, m.monitored,
                     (SELECT count(*) FROM episode e WHERE e.media_item_id = m.id) AS episode_count,
-                    (SELECT count(*) FROM episode e WHERE e.media_item_id = m.id AND e.monitored = 1 AND e.has_file = 0) AS missing_count
+                    (SELECT count(*) FROM episode e WHERE e.media_item_id = m.id AND e.monitored = 1 AND e.has_file = 0) AS missing_count,
+                    CASE WHEN m.kind = 'series' THEN
+                        (SELECT count(*) FROM episode e WHERE e.media_item_id = m.id AND e.monitored = 1)
+                    END,
+                    CASE WHEN m.kind = 'movie' THEN EXISTS (
+                        SELECT 1 FROM episode_file f WHERE f.media_item_id = m.id AND f.episode_id IS NULL
+                    ) END, m.poster_url
              FROM media_item m ORDER BY m.title",
         )
         .map_err(internal)?;
@@ -35,6 +41,9 @@ pub async fn list(
                 monitored: row.get::<_, i64>(4)? != 0,
                 episode_count: row.get(5)?,
                 missing_count: row.get(6)?,
+                monitored_episode_count: row.get(7)?,
+                movie_has_file: row.get(8)?,
+                poster_url: row.get(9)?,
             })
         })
         .map_err(internal)?
@@ -60,7 +69,11 @@ pub async fn detail(
     let conn = state.conn.lock().await;
     let row = conn
         .query_row(
-            "SELECT kind, title, year, monitored, root_folder FROM media_item WHERE id = ?1",
+            "SELECT kind, title, year, monitored, root_folder,
+                    CASE WHEN kind = 'movie' THEN EXISTS (
+                        SELECT 1 FROM episode_file f WHERE f.media_item_id = media_item.id AND f.episode_id IS NULL
+                    ) END, poster_url, overview
+             FROM media_item WHERE id = ?1",
             params![id],
             |row| {
                 Ok((
@@ -69,12 +82,17 @@ pub async fn detail(
                     row.get::<_, Option<i64>>(2)?,
                     row.get::<_, i64>(3)? != 0,
                     row.get::<_, String>(4)?,
+                    row.get::<_, Option<bool>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
                 ))
             },
         )
         .optional()
         .map_err(internal)?;
-    let Some((kind, title, year, monitored, root_folder)) = row else {
+    let Some((kind, title, year, monitored, root_folder, movie_has_file, poster_url, overview)) =
+        row
+    else {
         return Err((StatusCode::NOT_FOUND, format!("no media_item {id}")));
     };
 
@@ -108,6 +126,9 @@ pub async fn detail(
         monitored,
         root_folder,
         episodes,
+        movie_has_file,
+        poster_url,
+        overview,
     }))
 }
 
@@ -130,9 +151,13 @@ pub async fn add(
     // The TUI only sends the selected title. Recover TVDB aliases so
     // English and original-language releases can both match this series.
     let mut aliases = req.aliases.clone();
+    let mut poster_url = req.poster_url;
+    let mut overview = req.overview;
     match tvdb.search_series(&req.title).await {
         Ok(results) => {
             if let Some(series) = results.into_iter().find(|r| r.external_id == req.tvdb_id) {
+                poster_url = series.poster_url.or(poster_url);
+                overview = series.overview.or(overview);
                 for alias in series
                     .aliases
                     .into_iter()
@@ -149,7 +174,7 @@ pub async fn add(
 
     let media_item_id = {
         let conn = state.conn.lock().await;
-        metadata::insert_series(
+        let id = metadata::insert_series(
             &conn,
             &req.tvdb_id,
             &req.title,
@@ -159,7 +184,10 @@ pub async fn add(
             1,
             &episodes,
         )
-        .map_err(internal)?
+        .map_err(internal)?;
+        metadata::save_web_artwork(&conn, id, poster_url.as_deref(), overview.as_deref())
+            .map_err(internal)?;
+        id
     };
 
     Ok(Json(AddSeriesResponse { media_item_id }))
@@ -178,6 +206,13 @@ pub async fn add_movie(
         req.year.map(|y| y as u32),
         &root_folder,
         2,
+    )
+    .map_err(internal)?;
+    metadata::save_web_artwork(
+        &conn,
+        media_item_id,
+        req.poster_url.as_deref(),
+        req.overview.as_deref(),
     )
     .map_err(internal)?;
     Ok(Json(AddMovieResponse { media_item_id }))

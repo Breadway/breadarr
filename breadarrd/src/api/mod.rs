@@ -695,6 +695,51 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn library_completeness_uses_monitored_episodes_and_movie_file_rows() {
+            let state = test_state("", false);
+            state.conn.lock().await.execute_batch(
+                "INSERT INTO media_item (id, kind, title, monitored, quality_profile_id, root_folder) VALUES
+                    (1, 'series', 'Series', 1, 1, '/example/series'),
+                    (2, 'movie', 'Film missing', 1, 2, '/example/movies'),
+                    (3, 'movie', 'Film present', 1, 2, '/example/movies');
+                 INSERT INTO episode (media_item_id, season_number, episode_number, monitored, has_file) VALUES
+                    (1, 0, 1, 0, 0), (1, 1, 1, 1, 0), (1, 1, 2, 1, 1);
+                 INSERT INTO episode_file (media_item_id, path, size_bytes) VALUES
+                    (3, '/example/movies/film.mkv', 100);",
+            ).unwrap();
+            let list = router(state.clone())
+                .oneshot(request("GET", "/media", None, None, false))
+                .await
+                .unwrap();
+            assert_eq!(list.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(list.into_body(), 8192).await.unwrap();
+            let items: Vec<breadarr_shared::dto::MediaItemSummary> =
+                serde_json::from_slice(&body).unwrap();
+            let series = items.iter().find(|m| m.id == 1).unwrap();
+            assert_eq!(series.episode_count, 3);
+            assert_eq!(series.monitored_episode_count, Some(2));
+            assert_eq!(series.missing_count, 1);
+            assert_eq!(series.movie_has_file, None);
+            for (id, present) in [(2, false), (3, true)] {
+                let film = items.iter().find(|m| m.id == id).unwrap();
+                assert_eq!(film.movie_has_file, Some(present));
+                assert_eq!(film.monitored_episode_count, None);
+                let detail = router(state.clone())
+                    .oneshot(request("GET", &format!("/media/{id}"), None, None, false))
+                    .await
+                    .unwrap();
+                assert_eq!(detail.status(), StatusCode::OK);
+                let body = axum::body::to_bytes(detail.into_body(), 8192)
+                    .await
+                    .unwrap();
+                let film: breadarr_shared::dto::MediaItemDetail =
+                    serde_json::from_slice(&body).unwrap();
+                assert_eq!(film.movie_has_file, Some(present));
+                assert!(film.episodes.is_empty());
+            }
+        }
+
+        #[tokio::test]
         async fn a_non_admin_session_cannot_reach_admin_routes() {
             let state = test_state("0123456789abcdef", true);
             let token = state.sessions.create("maya", None, false);
