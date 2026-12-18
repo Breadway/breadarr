@@ -10,12 +10,58 @@
 
 use axum::response::Html;
 
+const ADMIN_HTML: &str = include_str!("../../../web/index.html");
+const PORTAL_HTML: &str = include_str!("../../../web/request.html");
+
 /// Admin console (library, requests, review, health, profiles).
 pub async fn admin_index() -> Html<&'static str> {
-    Html(include_str!("../../../web/index.html"))
+    Html(ADMIN_HTML)
 }
 
 /// Jellyfin-backed user request portal.
 pub async fn request_portal() -> Html<&'static str> {
-    Html(include_str!("../../../web/request.html"))
+    Html(PORTAL_HTML)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ADMIN_HTML, PORTAL_HTML};
+
+    #[test]
+    fn admin_polls_active_view_beyond_requests() {
+        // ARR-51: detail and requests poll fast, slower views poll at a
+        // longer cadence, and badges refresh from a cheap periodic fetch
+        // instead of only as a side effect of visiting a tab.
+        for needle in [
+            "POLL_INTERVAL_MS",
+            "pollIntervalForActiveView",
+            "pollBadges",
+            "endpointLoadedAt",
+            "updated-pill",
+            "renderUpdatedPill",
+            "dataSnapshot",
+            "backgroundRenderDeferred",
+        ] {
+            assert!(
+                ADMIN_HTML.contains(needle),
+                "admin UI is missing live-data support: {needle}"
+            );
+        }
+        // The library detail view must be on the fast cadence.
+        assert!(ADMIN_HTML.contains("state.detailId ? 5000 : 15000"));
+    }
+
+    #[test]
+    fn admin_background_poll_skips_unchanged_renders() {
+        // ARR-50/ARR-51: a poll whose payload matches the last rendered
+        // snapshot must not replace the main DOM.
+        assert!(ADMIN_HTML.contains("snap !== state.lastRenderedSnapshot"));
+        assert!(ADMIN_HTML.contains("refresh({ background: true })"));
+    }
+
+    #[test]
+    fn pages_stay_self_contained() {
+        assert!(ADMIN_HTML.contains("<title>breadarr admin</title>"));
+        assert!(PORTAL_HTML.contains("<title>breadarr requests</title>"));
+    }
 }

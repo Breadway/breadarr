@@ -326,7 +326,7 @@
         overflow-x: auto;
       }
       .nav-list { display: contents; }
-      #cycle-pill { display: none; }
+      #cycle-pill, #updated-pill { display: none; }
       .btn { min-height: 40px; }
       .btn.secondary { min-height: 34px; }
       .chip { min-height: 34px; }
@@ -463,6 +463,7 @@
         <h1 class="page-title" id="topbar-title">Library</h1>
         <span class="pill-badge pill-muted" id="daemon-pill" title="GET /health">daemon: ?</span>
         <span class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" style="cursor:pointer;" onclick="switchTab('health')">cycles: ?</span>
+        <span class="pill-badge pill-muted mono" id="updated-pill" title="When the visible data was last loaded">updated: never</span>
       </div>
       <div class="topbar-right">
         <button class="btn secondary mobile-only" onclick="cyclePalette()" title="Cycle bread-theme accent">Theme</button>
@@ -680,7 +681,17 @@
       candidatesEpisodeId: null,
       confirmDeleteShow: false,
       confirmDeleteFile: null,
-      busy: false
+      busy: false,
+      // Live-data tracking (ARR-51): when the visible data last loaded,
+      // which tabs have ever loaded (drives skeleton rows, ARR-50), and
+      // per-endpoint load times so badge polls do not refetch fresh data.
+      lastLoadedAt: 0,
+      everLoaded: {},
+      endpointLoadedAt: {},
+      lastPollAtByTab: {},
+      lastRenderedSnapshot: '',
+      detailLoaded: false,
+      profileWeightsDirty: false
     };
 
     document.getElementById('brand-addr').textContent = location.host;
@@ -778,6 +789,7 @@
       if (!state.daemonUp) return;
       try {
         state.healthDetail = await api('/health/detail');
+        state.endpointLoadedAt.healthDetail = Date.now();
         renderCyclePill();
       } catch (_) { /* auth modal already opened if needed */ }
       const authBadge = document.getElementById('auth-badge');
@@ -818,6 +830,7 @@
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
       state.profileDetail = null;
+      state.profileWeightsDirty = false;
       document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
       const activeNav = document.querySelector('.nav-item.active');
       if (activeNav) activeNav.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -827,9 +840,56 @@
       refresh();
     }
 
-    async function refresh() {
-      if (state.busy) return;
+    // Snapshot of the server-owned data behind the active view. Background
+    // polls compare against the last rendered snapshot and skip the DOM
+    // replacement when nothing changed, so a poll cannot destroy focus,
+    // an in-flight click target, or an armed confirm (ARR-51, ARR-50).
+    // UI-local state (filters, typed drafts, pending flags) is excluded.
+    function dataSnapshot() {
+      try {
+        return JSON.stringify({
+          tab: state.tab, detailId: state.detailId, detail: state.detail,
+          detailError: state.detailError, library: state.library,
+          requests: state.requests, calendar: state.calendar,
+          review: state.review, stuck: state.stuck, releases: state.releases,
+          healthDetail: state.healthDetail, libraryHealth: state.libraryHealth,
+          profiles: state.profiles, profileDetailId: state.profileDetail ? state.profileDetail.id : null
+        });
+      } catch (_) { return String(Date.now()); }
+    }
+
+    function renderUpdatedPill() {
+      const el = document.getElementById('updated-pill');
+      if (!el) return;
+      if (!state.lastLoadedAt) {
+        el.textContent = 'updated: never';
+        el.className = 'pill-badge pill-muted mono';
+        return;
+      }
+      const secs = Math.max(0, Math.round((Date.now() - state.lastLoadedAt) / 1000));
+      el.textContent = secs < 60
+        ? 'updated ' + secs + 's ago'
+        : 'updated ' + Math.floor(secs / 60) + 'm ago';
+      const stale = secs > 45;
+      el.className = 'pill-badge mono ' + (stale ? 'pill-warn' : 'pill-muted');
+      el.title = 'Visible data last loaded at ' + new Date(state.lastLoadedAt).toLocaleTimeString() +
+        (stale ? '. Data may be stale.' : '.');
+    }
+
+    // True while a background render would clobber something the user is
+    // in the middle of: an open disapprove editor, an armed delete
+    // confirm, or an action whose button is currently pending.
+    function backgroundRenderDeferred() {
+      return state.disapproveTargetId != null || state.confirmDeleteShow ||
+        state.confirmDeleteFile != null ||
+        (state.pendingActions && Object.keys(state.pendingActions).length > 0);
+    }
+
+    async function refresh(opts = {}) {
+      const background = !!opts.background;
+      if (state.busy) return false;
       state.busy = true;
+      let ok = false;
       try {
         switch (state.tab) {
           case 'library':
@@ -837,45 +897,76 @@
               try {
                 state.detail = await api('/media/' + state.detailId);
                 state.detailError = '';
+                state.detailLoaded = true;
               } catch (e) {
                 state.detail = null;
                 state.detailError = e.message;
+                state.detailLoaded = true;
               }
             } else {
               state.library = await api('/media');
               state.detailError = '';
+              state.endpointLoadedAt.library = Date.now();
             }
             break;
           case 'add':
             if (!state.roots) state.roots = await api('/library/roots');
             break;
-          case 'requests': state.requests = await api('/requests'); break;
+          case 'requests':
+            state.requests = await api('/requests');
+            state.endpointLoadedAt.requests = Date.now();
+            break;
           case 'calendar': state.calendar = await api('/calendar'); break;
-          case 'review': state.review = await api('/review'); break;
-          case 'stuck': state.stuck = await api('/stuck'); break;
+          case 'review':
+            state.review = await api('/review');
+            state.endpointLoadedAt.review = Date.now();
+            break;
+          case 'stuck':
+            state.stuck = await api('/stuck');
+            state.endpointLoadedAt.stuck = Date.now();
+            break;
           case 'history': state.releases = await api('/releases'); break;
           case 'health':
             state.healthDetail = await api('/health/detail');
+            state.endpointLoadedAt.healthDetail = Date.now();
             state.libraryHealth = await api('/library/health');
             renderCyclePill();
             break;
           case 'profiles':
-            if (state.profileDetail) {
+            if (state.profileDetail && !state.profileWeightsDirty) {
               const fresh = await api('/quality-profiles');
               state.profiles = fresh;
               state.profileDetail = fresh.find(p => p.id === state.profileDetail.id) || null;
             } else {
+              // Unsaved weight edits live in profileDetail: a background
+              // poll must never replace them with the server copy.
               state.profiles = await api('/quality-profiles');
             }
             break;
         }
-        updateBadges();
-        render();
+        ok = true;
       } catch (e) {
-        setStatus('error: ' + e.message);
+        // Background polls fail silently: the updated pill turns stale
+        // instead of flashing an error footer every tick.
+        if (!background) setStatus('error: ' + e.message);
       } finally {
         state.busy = false;
       }
+      if (ok) {
+        state.everLoaded[state.tab] = true;
+        state.lastLoadedAt = Date.now();
+        updateBadges();
+        renderUpdatedPill();
+        const snap = dataSnapshot();
+        const changed = snap !== state.lastRenderedSnapshot;
+        if (!background || (changed && !backgroundRenderDeferred())) {
+          render();
+        }
+        // When deferred, lastRenderedSnapshot intentionally stays behind
+        // so the next poll renders once the user finishes what they are
+        // doing.
+      }
+      return ok;
     }
 
     function updateBadges() {
@@ -912,6 +1003,7 @@
         case 'health': main.innerHTML = renderHealth(); break;
         case 'profiles': main.innerHTML = state.profileDetail ? renderProfileDetail() : renderProfiles(); break;
       }
+      state.lastRenderedSnapshot = dataSnapshot();
     }
 
     function focusInput(id) {
@@ -987,6 +1079,7 @@
     function openDetail(id) {
       state.detailId = id;
       state.detail = null;
+      state.detailLoaded = false;
       state.detailError = '';
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
@@ -1842,25 +1935,87 @@
       }
     });
 
-    // Poll the requests page so download speed/progress stay live.
-    setInterval(async () => {
-      if (state.tab !== 'requests' || document.hidden || state.busy) return;
+    // Live polling (ARR-51): the active view refreshes in the background
+    // at a per-view cadence while requests and the library detail stay on
+    // the fast 5s cadence so download progress and finishing imports are
+    // visible without a manual refresh. Slower views poll every 15s or
+    // 30s, and a separate cheap badge poll keeps the sidebar counts and
+    // the topbar cycle pill correct from any tab.
+    const POLL_INTERVAL_MS = {
+      requests: 5000, review: 15000, stuck: 15000,
+      calendar: 30000, history: 30000, health: 30000, profiles: 30000
+    };
+    function pollIntervalForActiveView() {
+      if (state.tab === 'library') return state.detailId ? 5000 : 15000;
+      return POLL_INTERVAL_MS[state.tab] || 0;
+    }
+    function pollKeyForActiveView() {
+      return state.tab === 'library' && state.detailId ? 'library:detail' : state.tab;
+    }
+    function isTypingInMain() {
+      const el = document.activeElement;
+      if (!el || !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return false;
+      const main = document.getElementById('main-content');
+      return !!main && main.contains(el);
+    }
+
+    async function pollTick() {
+      if (document.hidden || state.busy) return;
       if (document.querySelector('.modal-backdrop.open')) return;
-      if (state.disapproveTargetId) return;
+      const interval = pollIntervalForActiveView();
+      if (!interval) return;
+      const key = pollKeyForActiveView();
+      const now = Date.now();
+      if (now - (state.lastPollAtByTab[key] || 0) < interval) return;
+      // Typing in the main view defers the poll to a later tick instead
+      // of re-rendering under the caret.
+      if (isTypingInMain()) return;
+      state.lastPollAtByTab[key] = now;
+      await refresh({ background: true });
+    }
+
+    let badgePollRunning = false;
+    async function pollBadges() {
+      if (badgePollRunning || state.busy || document.hidden) return;
+      const now = Date.now();
+      const due = (name, interval) => now - (state.endpointLoadedAt[name] || 0) >= interval;
+      const jobs = [];
+      if (due('requests', 30000)) jobs.push(api('/requests').then(d => {
+        state.requests = d; state.endpointLoadedAt.requests = Date.now();
+      }));
+      if (due('review', 30000)) jobs.push(api('/review').then(d => {
+        state.review = d; state.endpointLoadedAt.review = Date.now();
+      }));
+      if (due('stuck', 30000)) jobs.push(api('/stuck').then(d => {
+        state.stuck = d; state.endpointLoadedAt.stuck = Date.now();
+      }));
+      if (due('healthDetail', 30000)) jobs.push(api('/health/detail').then(d => {
+        state.healthDetail = d; state.endpointLoadedAt.healthDetail = Date.now();
+        renderCyclePill();
+      }));
+      if (!jobs.length) return;
+      badgePollRunning = true;
       try {
-        state.requests = await api('/requests');
+        await Promise.allSettled(jobs);
         updateBadges();
-        render();
-      } catch (_) { /* transient */ }
-    }, 5000);
+      } finally {
+        badgePollRunning = false;
+      }
+    }
+
+    setInterval(pollTick, 5000);
+    setInterval(pollBadges, 5000);
+    setInterval(renderUpdatedPill, 1000);
 
     // Boot: daemon status first, then the active view. Requests are also
     // loaded up front so the sidebar badge is meaningful immediately.
     (async () => {
       await checkDaemon();
-      try { state.requests = await api('/requests'); } catch (_) {}
+      try { state.requests = await api('/requests'); state.endpointLoadedAt.requests = Date.now(); } catch (_) {}
       await refresh();
       updateBadges();
+      renderUpdatedPill();
+      pollBadges();
     })();
   </script>
 </body>
