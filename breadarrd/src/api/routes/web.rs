@@ -118,6 +118,72 @@ mod tests {
     }
 
     #[test]
+    fn catalog_cards_render_posters_and_the_portal_hides_raw_ids() {
+        // Both catalog views render provider artwork when the DTO carries
+        // it, with a letter tile when it does not.
+        assert!(PORTAL_TEMPLATE.contains("item.poster_url"));
+        assert!(PORTAL_TEMPLATE.contains("item.overview"));
+        assert!(ADMIN_TEMPLATE.contains("r.poster_url"));
+        assert!(ADMIN_TEMPLATE.contains("r.overview"));
+        assert!(SHARED_CSS.contains(".catalog-poster"));
+        // Household users never see the raw catalog id or provider name on
+        // a Discover card; the admin Add view keeps its ID line.
+        assert!(!PORTAL_TEMPLATE.contains("#${escHtml(item.external_id)}"));
+        assert!(!PORTAL_TEMPLATE.contains("${isTv ? 'TVDB' : 'TMDB'} catalog"));
+        assert!(ADMIN_TEMPLATE.contains("ID #${escHtml(r.external_id)}"));
+    }
+
+    #[test]
+    fn series_detail_orders_seasons_newest_first_with_jump_bar() {
+        // Newest season renders first and episodes stay in airing order.
+        assert!(ADMIN_TEMPLATE.contains("map(Number).sort((a, b) => b - a)"));
+        assert!(ADMIN_TEMPLATE.contains("a.episode_number - b.episode_number"));
+        // The jump bar is pinned at the top of the detail body and each
+        // chip can open a collapsed season before scrolling to it.
+        assert!(ADMIN_TEMPLATE.contains("class=\"season-jump card\""));
+        assert!(ADMIN_TEMPLATE.contains("function jumpToSeason(sNum)"));
+        assert!(ADMIN_TEMPLATE.contains("el.open = true"));
+        // Completed seasons collapse by default via native details, with
+        // an explicit admin choice recorded across re-renders.
+        assert!(ADMIN_TEMPLATE.contains("<details class=\"season-card\""));
+        assert!(ADMIN_TEMPLATE.contains("!info.complete"));
+        assert!(ADMIN_TEMPLATE.contains("ontoggle=\"state.openSeasons["));
+        // Next Missing follows the same newest-first order.
+        assert!(ADMIN_TEMPLATE.contains("b.season_number - a.season_number"));
+    }
+
+    #[test]
+    fn library_badge_counts_only_monitored_missing_and_hides_at_zero() {
+        assert!(ADMIN_TEMPLATE.contains("m.monitored ? (m.missing_count || 0) : 0"));
+        assert!(ADMIN_TEMPLATE.contains("missingBadge.style.display = missing ? 'inline-flex' : 'none'"));
+        assert!(ADMIN_TEMPLATE.contains("id=\"badge-missing\" style=\"display:none\""));
+    }
+
+    #[test]
+    fn quality_profile_editor_unifies_ranges_tracks_dirty_and_previews() {
+        // One shared range for slider and number on every row.
+        assert_eq!(occurrences(ADMIN_TEMPLATE, "max=\"${WEIGHT_MAX}\""), 2);
+        assert!(!ADMIN_TEMPLATE.contains("max=\"6\""));
+        assert!(ADMIN_TEMPLATE.contains("const WEIGHT_MAX = 20;"));
+        // Dirty state against the saved snapshot, with a Back guard and a
+        // two-click Reset, and no internal keys shown as labels.
+        assert!(ADMIN_TEMPLATE.contains("function profileDirty()"));
+        assert!(ADMIN_TEMPLATE.contains("profileConfirmDiscard"));
+        assert!(ADMIN_TEMPLATE.contains("Confirm Discard Changes"));
+        assert!(ADMIN_TEMPLATE.contains("profileConfirmReset"));
+        assert!(ADMIN_TEMPLATE.contains("Confirm Reset to Defaults"));
+        assert!(!ADMIN_TEMPLATE.contains("<span class=\"dim mono\">(${key})</span>"));
+        // Every server axis has an editor row, dub included.
+        assert!(ADMIN_TEMPLATE.contains("['dub', 'Dub / Multi-Audio'"));
+        // Live effect preview with saved and current scores per example.
+        assert!(ADMIN_TEMPLATE.contains("WEIGHT_EXAMPLES"));
+        assert!(ADMIN_TEMPLATE.contains("function previewScore(w, ex, kind)"));
+        assert!(ADMIN_TEMPLATE.contains("id=\"profile-preview\""));
+        // A refresh must not clobber unsaved edits.
+        assert!(ADMIN_TEMPLATE.contains("const wasDirty ="));
+    }
+
+    #[test]
     fn shared_stylesheet_only_references_bundled_font_files() {
         for file in [
             "/web/fonts/varela-round-latin.woff2",
@@ -261,14 +327,22 @@ mod tests {
         // closeProfile so profileDetailId is cleared with the dirty
         // flag and the hash moves to the list route. An inline handler
         // that only clears profileDetail lets refresh and poll
-        // rehydrate the detail from profileDetailId.
-        assert!(ADMIN_TEMPLATE.contains("onclick=\"closeProfile()\""));
+        // rehydrate the detail from profileDetailId. Integrated form:
+        // the wave two dirty guard wraps the same closeProfile exit, so
+        // Back calls profileBack, which arms a discard confirmation
+        // while dirty and otherwise closes through closeProfile.
+        assert!(ADMIN_TEMPLATE.contains("onclick=\"profileBack()\""));
+        assert!(ADMIN_TEMPLATE.contains(
+            "function profileBack() {\n      if (profileDirty() && !state.profileConfirmDiscard) {"
+        ));
+        assert!(ADMIN_TEMPLATE.contains("      closeProfile();\n    }"));
         assert!(!ADMIN_TEMPLATE.contains(
             "onclick=\"state.profileDetail=null; state.profileWeightsDirty=false; render();\""
         ));
         assert!(ADMIN_TEMPLATE.contains(
-            "function closeProfile() {\n      state.profileDetail = null;\n      state.profileDetailId = null;\n      state.profileWeightsDirty = false;"
+            "function closeProfile() {\n      state.profileDetail = null;\n      state.profileDetailId = null;"
         ));
+        assert!(ADMIN_TEMPLATE.contains("state.profileWeightsDirty = false;"));
     }
 
     #[test]

@@ -13,6 +13,11 @@ pub struct SeriesSearchResult {
     pub name: String,
     pub year: Option<u32>,
     pub aliases: Vec<String>,
+    /// Full poster image URL when the provider carries artwork for this
+    /// series. `None` means no usable artwork, never an empty string.
+    pub poster_url: Option<String>,
+    /// Short synopsis in the provider's default or English wording.
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +25,9 @@ pub struct MovieSearchResult {
     pub external_id: String,
     pub title: String,
     pub year: Option<u32>,
+    /// Full poster image URL when TMDB carries artwork for this movie.
+    pub poster_url: Option<String>,
+    pub overview: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

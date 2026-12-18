@@ -117,6 +117,18 @@
       padding: var(--space-md) var(--space-lg);
       background: var(--surface-elevated); border-bottom: 1px solid var(--border);
     }
+    .season-card summary.season-header { cursor: pointer; list-style: none; }
+    .season-card summary.season-header::-webkit-details-marker { display: none; }
+    .season-card summary.season-header::before {
+      content: "\25B8"; flex: none; color: var(--muted);
+      transition: transform 0.12s ease;
+    }
+    .season-card[open] summary.season-header::before { transform: rotate(90deg); }
+    .season-jump {
+      position: sticky; top: 8px; z-index: 5;
+      display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+      padding: var(--space-sm) var(--space-md);
+    }
 
     .switch {
       position: relative; display: inline-flex; align-items: center;
@@ -293,7 +305,7 @@
               <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
               <span>Library</span>
             </span>
-            <span class="nav-badge" id="badge-missing">0</span>
+            <span class="nav-badge" id="badge-missing" style="display:none">0</span>
           </button>
           <button class="nav-item" id="nav-tab-add" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="add" onclick="switchTab('add')">
             <span class="nav-item-left">
@@ -578,6 +590,10 @@
       detailId: null,
       detail: null,
       detailError: '',
+      /* Per season open/collapsed overrides for the detail page, keyed by
+         season number: completed seasons start collapsed, but a season
+         the admin opened stays open across re-renders. */
+      openSeasons: {},
       roots: null,
       addQuery: '',
       addResults: [],
@@ -594,6 +610,11 @@
       libraryHealth: null,
       profiles: [],
       profileDetail: null,
+      /* Last saved weights for the open profile, plus the two-click
+         confirmation arms for Discard (Back) and Reset Defaults. */
+      profileSavedWeights: null,
+      profileConfirmReset: false,
+      profileConfirmDiscard: false,
       candidates: [],
       candidatesTarget: null,
       candidatesEpisodeId: null,
@@ -891,6 +912,9 @@
       state.confirmDeleteFile = null;
       state.profileDetail = null;
       state.profileWeightsDirty = false;
+      state.profileSavedWeights = null;
+      state.profileConfirmReset = false;
+      state.profileConfirmDiscard = false;
       if (!applyingRoute) state.profileDetailId = null;
       document.querySelectorAll('.nav-item').forEach(b => {
         const selected = b.dataset.tab === tab;
@@ -950,7 +974,8 @@
     // confirm, or an action whose button is currently pending.
     function backgroundRenderDeferred() {
       return state.disapproveTargetId != null || state.confirmDeleteShow ||
-        state.confirmDeleteFile != null ||
+        state.confirmDeleteFile != null || state.profileWeightsDirty ||
+        state.profileConfirmReset || state.profileConfirmDiscard ||
         (state.pendingActions && Object.keys(state.pendingActions).length > 0);
     }
 
@@ -1023,15 +1048,28 @@
               case 'profiles': {
                 const fresh = await api('/quality-profiles', apiOpts);
                 state.profiles = fresh;
-                if (pollHere && state.profileWeightsDirty && state.profileDetail) {
-                  // Unsaved weight edits live in profileDetail: a poll
-                  // must never replace them with the server copy.
+                const wanted = state.profileDetailId || (state.profileDetail && state.profileDetail.id);
+                const freshDetail = wanted ? (fresh.find(pp => pp.id === wanted) || null) : null;
+                /* A refresh must not clobber unsaved edits, on either
+                   dirty signal: the poll flag (admin batch) or the saved
+                   snapshot comparison (wave two). While dirty, the
+                   working weights carry over and the snapshot stays the
+                   comparison baseline; a poll landing mid edit keeps the
+                   live detail object entirely. */
+                const pollDirty = !!(pollHere && state.profileWeightsDirty && state.profileDetail);
+                const wasDirty = !!(state.profileDetail && freshDetail && state.profileDetail.id === freshDetail.id && (profileDirty() || pollDirty));
+                if (pollDirty) {
+                  // Keep the live detail object: a poll must never
+                  // replace open edits with the server copy.
+                } else if (wasDirty) {
+                  freshDetail.weights = state.profileDetail.weights;
+                  state.profileDetail = freshDetail;
                 } else {
-                  const wanted = state.profileDetailId || (state.profileDetail && state.profileDetail.id);
-                  state.profileDetail = wanted ? (fresh.find(pp => pp.id === wanted) || null) : null;
-                  if (wanted && !state.profileDetail) state.profileDetailId = null;
-                  if (state.profileDetail) writeHash(false);
+                  state.profileDetail = freshDetail;
                 }
+                if (state.profileDetail && !wasDirty) state.profileSavedWeights = Object.assign({}, state.profileDetail.weights);
+                if (wanted && !state.profileDetail) state.profileDetailId = null;
+                if (state.profileDetail) writeHash(false);
                 break;
               }
             }
@@ -1076,8 +1114,13 @@
         const el = document.querySelector('.nav-item[data-tab="' + tab + '"]');
         if (el) el.setAttribute('aria-label', label);
       };
-      const missing = state.library.reduce((a, m) => a + (m.missing_count || 0), 0);
-      document.getElementById('badge-missing').textContent = missing;
+      /* Only monitored items count: missing episodes of a show the admin
+         deliberately unmonitored are not actionable work. The server's
+         missing_count already excludes unmonitored episodes. */
+      const missing = state.library.reduce((a, m) => a + (m.monitored ? (m.missing_count || 0) : 0), 0);
+      const missingBadge = document.getElementById('badge-missing');
+      missingBadge.textContent = missing;
+      missingBadge.style.display = missing ? 'inline-flex' : 'none';
       navLabel('library', 'Library, ' + missing + ' missing episodes');
 
       const pending = state.requests.filter(r => r.status === 'pending').length;
@@ -1264,20 +1307,42 @@
       } else {
         const seasons = {};
         m.episodes.forEach(ep => { (seasons[ep.season_number] = seasons[ep.season_number] || []).push(ep); });
-        body = Object.keys(seasons).sort((a, b) => a - b).map(sNum => {
+        /* Newest season first: the season currently airing, with its
+           missing episodes, is the daily admin task and must not sit
+           below every completed season. Season 0 specials land last. */
+        const seasonNums = Object.keys(seasons).map(Number).sort((a, b) => b - a);
+        const seasonInfo = {};
+        seasonNums.forEach(sNum => {
+          const eps = seasons[sNum].slice().sort((a, b) => a.episode_number - b.episode_number);
+          seasons[sNum] = eps;
+          seasonInfo[sNum] = {
+            complete: eps.length > 0 && eps.every(e => e.has_file),
+            missing: eps.filter(e => e.monitored && !e.has_file).length,
+          };
+        });
+        const jumpBar = `
+          <div class="season-jump card" aria-label="Jump to season">
+            <span class="dim" style="font-weight:700;">Seasons, newest first:</span>
+            ${seasonNums.map(sNum => `<button class="btn secondary" onclick="jumpToSeason(${sNum})">S${String(sNum).padStart(2, '0')}${seasonInfo[sNum].missing ? ' (' + seasonInfo[sNum].missing + ' missing)' : ''}</button>`).join('')}
+          </div>`;
+        body = jumpBar + seasonNums.map(sNum => {
           const eps = seasons[sNum];
           const allMon = eps.every(e => e.monitored);
+          const info = seasonInfo[sNum];
+          /* Completed seasons start collapsed; an explicit admin toggle
+             (recorded in state.openSeasons) wins over that default. */
+          const isOpen = state.openSeasons[sNum] !== undefined ? state.openSeasons[sNum] : !info.complete;
           return `
-            <div class="season-card">
-              <div class="season-header">
-                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files)</span>
+            <details class="season-card" id="season-${sNum}" ${isOpen ? 'open' : ''} ontoggle="state.openSeasons[${sNum}]=this.open">
+              <summary class="season-header">
+                <div style="font-weight:700;">Season ${sNum} <span class="dim">(${eps.filter(e => e.has_file).length}/${eps.length} files${info.missing ? ', ' + info.missing + ' missing' : ''})</span>${info.complete ? ' <span class="pill-badge pill-ok">Complete</span>' : ''}
                   ${actionErrorPill('monitor-season-' + m.id + '-' + sNum)}
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm);">
                   <span class="dim">Season Monitored</span>
-                  <button class="switch ${allMon ? 'checked' : ''}" role="switch" aria-checked="${allMon}" aria-label="Season ${sNum} monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
+                  <button class="switch ${allMon ? 'checked' : ''}" role="switch" aria-checked="${allMon}" aria-label="Season ${sNum} monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="event.stopPropagation(); toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
                 </div>
-              </div>
+              </summary>
               ${eps.map(ep => {
                 const pill = ep.has_file
                   ? '<span class="pill-badge pill-ok">On disk</span>'
@@ -1305,7 +1370,7 @@
                     </div>
                   </div>`;
               }).join('')}
-            </div>`;
+            </details>`;
         }).join('');
       }
 
@@ -1430,6 +1495,12 @@
     function highlightEpisode(episodeId) {
       const el = document.getElementById('episode-row-' + episodeId);
       if (!el) return false;
+      const seasonEl = el.closest('details.season-card');
+      if (seasonEl) {
+        seasonEl.open = true;
+        const sNum = Number(seasonEl.id.replace('season-', ''));
+        if (!Number.isNaN(sNum)) state.openSeasons[sNum] = true;
+      }
       el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       el.classList.remove('row-highlight');
       void el.offsetWidth;
@@ -1465,10 +1536,21 @@
         }
       }, 60);
     }
+    /* Season jump bar: open the target season (completed seasons start
+       collapsed) and scroll it into view. */
+    function jumpToSeason(sNum) {
+      state.openSeasons[sNum] = true;
+      const el = document.getElementById('season-' + sNum);
+      if (!el) return;
+      el.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     function nextMissing() {
       const eps = state.detail ? state.detail.episodes : [];
+      /* Newest season first, matching the detail ordering: the first
+         missing episode of the airing season is the one to act on. */
       const missing = eps.filter(e => e.monitored && !e.has_file)
-        .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
+        .sort((a, b) => b.season_number - a.season_number || a.episode_number - b.episode_number);
       if (!missing.length) { setStatus('no missing monitored episodes'); return; }
       const ep = missing[0];
       if (highlightEpisode(ep.id)) {
@@ -1610,12 +1692,18 @@
       const rows = results.map((r, idx) => {
         const addKey = 'add-catalog-' + r.kind + '-' + r.external_id;
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
+        const poster = r.poster_url
+          ? `<img class="catalog-poster catalog-poster-sm" src="${escHtml(r.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+          : `<div class="catalog-poster catalog-poster-sm catalog-poster-empty" aria-hidden="true">${escHtml((r.title || '?').slice(0, 1))}</div>`;
+        const overview = r.overview ? `<div class="dim catalog-overview" style="-webkit-line-clamp:2;">${escHtml(r.overview)}</div>` : '';
         return `
           <div class="list-row">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
+              ${poster}
               <span class="pill-badge ${r.kind === 'series' ? 'pill-tv' : 'pill-movie'}">${r.kind === 'series' ? 'TV (TVDB)' : 'Movie (TMDB)'}</span>
               <div style="min-width:0;">
                 <div style="font-weight:700;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></div>
+                ${overview}
                 <div class="dim mono">ID #${escHtml(r.external_id)} \u2192 ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>
                 ${actionErrorPill(addKey)}
               </div>
@@ -2134,8 +2222,108 @@
       ['container', 'Matroska (.mkv)', 'added for MKV container'],
       ['group_allowlist', 'Allowlisted Group', 'bonus for trusted release groups'],
       ['repack', 'Repack / Proper', 'supersedes existing releases'],
-      ['hdr', 'HDR / Dolby Vision', 'movie profiles only (0 on TV/anime)']
+      ['hdr', 'HDR / Dolby Vision', 'movie profiles only (0 on TV/anime)'],
+      ['dub', 'Dub / Multi-Audio', 'added when the title carries a dub marker']
     ];
+    /* One range for both controls on every row: the slider and the number
+       box used to disagree (6 vs 20), so a weight above 6 saturated the
+       slider silently and dragging it back destroyed the value. */
+    const WEIGHT_MAX = 20;
+    /* Built-in defaults, mirroring the server profiles including the dub
+       axis (the old reset object dropped it, which broke the next save). */
+    function defaultWeightsFor(kind) {
+      return {
+        seeder: 1, resolution_tier: 3, source_tier: 3, codec_tier: 2, bit_depth: 0.5,
+        container: 0.25, group_allowlist: 1, repack: 1.5, hdr: kind === 'movie' ? 2 : 0, dub: 2
+      };
+    }
+    function profileDirty() {
+      const p = state.profileDetail;
+      const saved = state.profileSavedWeights;
+      if (!p || !saved) return false;
+      return WEIGHT_META.some(([key]) => Math.abs((p.weights[key] || 0) - (saved[key] || 0)) > 1e-9);
+    }
+    /* Fixed example shapes spanning the axes, scored with the same
+       formula the server uses (log seeders, tier multipliers, flat
+       bonuses, HDR only on movie profiles) so edits preview their
+       effect as saved score before, current score after. */
+    const WEIGHT_EXAMPLES = [
+      { name: '2160p REMUX AV1 10bit MKV HDR, trusted group', seeders: 50, resolution_tier: 3, source_tier: 5, codec_tier: 3, bit_depth: true, container: true, group_allowlist: true, repack: false, hdr: true, dub: false },
+      { name: '1080p WEB-DL HEVC MKV', seeders: 25, resolution_tier: 2, source_tier: 3, codec_tier: 2, bit_depth: false, container: true, group_allowlist: false, repack: false, hdr: false, dub: false },
+      { name: '720p WEBRip H264 REPACK, dual audio', seeders: 10, resolution_tier: 1, source_tier: 2, codec_tier: 1, bit_depth: false, container: false, group_allowlist: false, repack: true, hdr: false, dub: true },
+      { name: '1080p HDTV HEVC, few seeders', seeders: 2, resolution_tier: 2, source_tier: 1, codec_tier: 2, bit_depth: false, container: false, group_allowlist: false, repack: false, hdr: false, dub: false }
+    ];
+    function previewScore(w, ex, kind) {
+      let total = w.seeder * Math.log(ex.seeders + 1)
+        + w.resolution_tier * ex.resolution_tier
+        + w.source_tier * ex.source_tier
+        + w.codec_tier * ex.codec_tier;
+      if (ex.bit_depth) total += w.bit_depth;
+      if (ex.container) total += w.container;
+      if (ex.group_allowlist) total += w.group_allowlist;
+      if (ex.repack) total += w.repack;
+      if (ex.hdr && kind === 'movie') total += w.hdr;
+      if (ex.dub) total += w.dub;
+      return total;
+    }
+    function profilePreviewRows() {
+      const p = state.profileDetail;
+      if (!p) return '';
+      const saved = state.profileSavedWeights || p.weights;
+      return WEIGHT_EXAMPLES.map(ex => {
+        const before = previewScore(saved, ex, p.kind);
+        const after = previewScore(p.weights, ex, p.kind);
+        const delta = after - before;
+        return `<div class="list-row"><span>${escHtml(ex.name)} <span class="dim">(${ex.seeders} seeders)</span></span><span class="mono">${before.toFixed(1)} \u2192 ${after.toFixed(1)} (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})</span></div>`;
+      }).join('');
+    }
+    function updateProfilePreview() {
+      const el = document.getElementById('profile-preview');
+      if (el) el.innerHTML = profilePreviewRows();
+    }
+    /* Repaint the dirty pill and the confirm buttons in place: a full
+       render on every slider tick would break the drag in progress. */
+    function updateProfileDirtyUI() {
+      const dirty = profileDirty();
+      document.querySelectorAll('.profile-dirty-pill').forEach(el => {
+        el.style.display = dirty ? '' : 'none';
+      });
+      const back = document.getElementById('profile-back-btn');
+      if (back) {
+        back.textContent = state.profileConfirmDiscard ? 'Confirm Discard Changes' : '\u2190 Back to Profiles';
+        back.className = 'btn' + (state.profileConfirmDiscard ? ' destructive-action' : '');
+      }
+      const reset = document.getElementById('profile-reset-btn');
+      if (reset) {
+        reset.textContent = state.profileConfirmReset ? 'Confirm Reset to Defaults' : 'Reset Defaults';
+        reset.className = 'btn' + (state.profileConfirmReset ? ' destructive-action' : '');
+      }
+      const save = document.getElementById('profile-save-btn');
+      if (save) save.disabled = !dirty;
+    }
+    /* Single entry point for both controls: clamp to the shared range,
+       mirror the clamped value into the sibling control, then repaint
+       dirty state and the score preview without a full render. */
+    function setWeight(key, raw, el) {
+      const p = state.profileDetail;
+      if (!p) return;
+      let v = parseFloat(raw);
+      if (!isFinite(v)) v = 0;
+      v = Math.min(WEIGHT_MAX, Math.max(0, v));
+      p.weights[key] = v;
+      state.profileConfirmReset = false;
+      state.profileConfirmDiscard = false;
+      state.profileWeightsDirty = profileDirty();
+      const row = el.closest('.list-row');
+      if (row) {
+        const range = row.querySelector('input[type="range"]');
+        const num = row.querySelector('input[type="number"]');
+        if (range) range.value = v;
+        if (num) num.value = v;
+      }
+      updateProfileDirtyUI();
+      updateProfilePreview();
+    }
     function renderProfiles() {
       if (viewIsLoading('profiles')) return skeletonRows(4, 'Loading quality profiles...');
       return `
@@ -2153,63 +2341,98 @@
     function openProfile(id) {
       state.profileDetailId = id;
       state.profileDetail = state.profiles.find(p => p.id === id) || null;
+      state.profileSavedWeights = state.profileDetail ? Object.assign({}, state.profileDetail.weights) : null;
+      state.profileWeightsDirty = false;
+      state.profileConfirmReset = false;
+      state.profileConfirmDiscard = false;
       if (state.profileDetail) render();
       if (!applyingRoute) writeHash(true);
     }
     function closeProfile() {
       state.profileDetail = null;
       state.profileDetailId = null;
+      state.profileSavedWeights = null;
+      state.profileConfirmReset = false;
+      state.profileConfirmDiscard = false;
       state.profileWeightsDirty = false;
       render();
       if (!applyingRoute) writeHash(true);
     }
+    /* Back guard: leaving with unsaved weights takes a second, explicit
+       click, matching the two-click destructive pattern used elsewhere. */
+    function profileBack() {
+      if (profileDirty() && !state.profileConfirmDiscard) {
+        state.profileConfirmDiscard = true;
+        setStatus('unsaved weight changes: click Back again to discard them');
+        render();
+        return;
+      }
+      closeProfile();
+    }
     function renderProfileDetail() {
       const p = state.profileDetail;
+      if (!state.profileSavedWeights) state.profileSavedWeights = Object.assign({}, p.weights);
+      const dirty = profileDirty();
       const rows = WEIGHT_META.map(([key, label, hint]) => {
         const value = p.weights[key] == null ? 0 : p.weights[key];
         const disabled = p.kind === 'tv' && key === 'hdr';
         return `
           <div class="list-row">
             <div style="min-width:220px;">
-              <div style="font-weight:700;">${label} <span class="dim mono">(${key})</span></div>
+              <div style="font-weight:700;">${label}</div>
               <div class="dim">${hint}</div>
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-md);">
-              <input type="range" min="0" max="6" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
-                oninput="state.profileDetail.weights['${key}']=parseFloat(this.value); state.profileWeightsDirty=true; this.nextElementSibling.value=this.value;" style="accent-color:var(--accent); width:180px;" />
-              <input type="number" min="0" max="20" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
+              <input type="range" min="0" max="${WEIGHT_MAX}" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
+                oninput="setWeight('${key}', this.value, this);" style="accent-color:var(--accent); width:180px;" />
+              <input type="number" min="0" max="${WEIGHT_MAX}" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
                 class="input mono" style="width:84px; text-align:right; padding:4px 8px;"
-                onchange="state.profileDetail.weights['${key}']=parseFloat(this.value)||0; state.profileWeightsDirty=true; this.previousElementSibling.value=this.value;" />
+                onchange="setWeight('${key}', this.value, this);" />
             </div>
           </div>`;
       }).join('');
       return `
         <div class="view-stack">
           <div class="toolbar">
-            <button class="btn" onclick="closeProfile()">\u2190 Back to Profiles</button>
+            <button class="btn ${state.profileConfirmDiscard ? 'destructive-action' : ''}" id="profile-back-btn" onclick="profileBack()">${state.profileConfirmDiscard ? 'Confirm Discard Changes' : '\u2190 Back to Profiles'}</button>
             <div class="toolbar-group">
-              <button class="btn"${pendingAttrs('save-weights')} onclick="resetWeights()">Reset Defaults</button>
-              <button class="btn suggested-action"${pendingAttrs('save-weights')} onclick="saveWeights()">${busyLabel('save-weights', 'Saving...', 'Save Weights')}</button>
+              <button class="btn ${state.profileConfirmReset ? 'destructive-action' : ''}" id="profile-reset-btn"${pendingAttrs('save-weights')} onclick="resetWeights()">${state.profileConfirmReset ? 'Confirm Reset to Defaults' : 'Reset Defaults'}</button>
+              <button class="btn suggested-action" id="profile-save-btn"${pendingAttrs('save-weights')} onclick="saveWeights()" ${dirty || isPending('save-weights') ? '' : 'disabled'}>${busyLabel('save-weights', 'Saving...', 'Save Weights')}</button>
             </div>
           </div>
           ${actionErrorPill('save-weights')}
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);">
-              <span style="font-weight:700;">${escHtml(p.name)} - Scoring Weights</span>
-              <span class="dim">PUT /quality-profiles/${p.id}/weights (full replacement)</span>
+              <span style="font-weight:700;">${escHtml(p.name)}: Scoring Weights <span class="pill-badge pill-warn profile-dirty-pill" style="display:${dirty ? '' : 'none'};">Unsaved changes</span></span>
+              <span class="dim">weights multiply the tier each hint shows; 0 disables an axis</span>
             </div>
             ${rows}
+          </div>
+          <div class="boxed-list">
+            <div class="list-row" style="background:var(--surface-elevated);">
+              <span style="font-weight:700;">Example Release Scores</span>
+              <span class="dim">saved score \u2192 current score, fixed examples spanning the axes</span>
+            </div>
+            <div id="profile-preview">${profilePreviewRows()}</div>
           </div>
         </div>`;
     }
     function resetWeights() {
       const p = state.profileDetail;
       if (!p) return;
-      p.weights = {
-        seeder: 1, resolution_tier: 3, source_tier: 3, codec_tier: 2, bit_depth: 0.5,
-        container: 0.25, group_allowlist: 1, repack: 1.5, hdr: p.kind === 'movie' ? 2 : 0
-      };
-      state.profileWeightsDirty = true;
+      /* Two clicks: the first arms the reset, the second replaces the
+         working copy. Leaving without saving still recovers the old
+         weights, and the dirty pill keeps that visible meanwhile. */
+      if (!state.profileConfirmReset) {
+        state.profileConfirmReset = true;
+        setStatus('click Confirm Reset to replace weights with built-in defaults');
+        render();
+        return;
+      }
+      state.profileConfirmReset = false;
+      state.profileConfirmDiscard = false;
+      p.weights = defaultWeightsFor(p.kind);
+      state.profileWeightsDirty = profileDirty();
       setStatus('reset to built-in defaults (not saved yet)');
       render();
     }
@@ -2218,6 +2441,9 @@
       if (!p) return;
       await runAction('save-weights', async () => {
         await api('/quality-profiles/' + p.id + '/weights', { method: 'PUT', body: { weights: p.weights } });
+        state.profileSavedWeights = Object.assign({}, p.weights);
+        state.profileConfirmReset = false;
+        state.profileConfirmDiscard = false;
         state.profileWeightsDirty = false;
       }, { success: 'saved weights for ' + p.name, errorPrefix: 'save failed: ' });
     }

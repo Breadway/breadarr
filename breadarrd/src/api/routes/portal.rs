@@ -166,14 +166,26 @@ pub async fn search_catalog(
     // providers are queried one after the other rather than racing two
     // `&state` futures: the list is small and this keeps the error handling
     // (one provider failing must not hide the other's results) obvious.
-    let mut raw: Vec<(String, &'static str, String, Option<i64>)> = Vec::new();
+    struct RawHit {
+        external_id: String,
+        kind: &'static str,
+        title: String,
+        year: Option<i64>,
+        poster_url: Option<String>,
+        overview: Option<String>,
+    }
+    let mut raw: Vec<RawHit> = Vec::new();
     if want_series {
         if let Some(tvdb) = &state.tvdb {
             match tvdb.search_series(q).await {
-                Ok(hits) => raw.extend(
-                    hits.into_iter()
-                        .map(|h| (h.external_id, "series", h.name, h.year.map(i64::from))),
-                ),
+                Ok(hits) => raw.extend(hits.into_iter().map(|h| RawHit {
+                    external_id: h.external_id,
+                    kind: "series",
+                    title: h.name,
+                    year: h.year.map(i64::from),
+                    poster_url: h.poster_url,
+                    overview: h.overview,
+                })),
                 Err(e) => tracing::warn!(error = %e, "portal TVDB search failed"),
             }
         }
@@ -181,10 +193,14 @@ pub async fn search_catalog(
     if want_movie {
         if let Some(tmdb) = &state.tmdb {
             match tmdb.search_movie(q).await {
-                Ok(hits) => raw.extend(
-                    hits.into_iter()
-                        .map(|h| (h.external_id, "movie", h.title, h.year.map(i64::from))),
-                ),
+                Ok(hits) => raw.extend(hits.into_iter().map(|h| RawHit {
+                    external_id: h.external_id,
+                    kind: "movie",
+                    title: h.title,
+                    year: h.year.map(i64::from),
+                    poster_url: h.poster_url,
+                    overview: h.overview,
+                })),
                 Err(e) => tracing::warn!(error = %e, "portal TMDB search failed"),
             }
         }
@@ -192,7 +208,15 @@ pub async fn search_catalog(
 
     let conn = state.conn.lock().await;
     let mut out = Vec::with_capacity(raw.len());
-    for (external_id, item_kind, title, year) in raw {
+    for RawHit {
+        external_id,
+        kind: item_kind,
+        title,
+        year,
+        poster_url,
+        overview,
+    } in raw
+    {
         let id_column = if item_kind == "series" {
             "tvdb_id"
         } else {
@@ -220,6 +244,8 @@ pub async fn search_catalog(
             external_id,
             title,
             year,
+            poster_url,
+            overview,
             in_library: in_library.is_some(),
             request_status,
         });

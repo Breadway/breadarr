@@ -656,18 +656,24 @@
         } else {
           action = `<button class="btn suggested-action" onclick="openRequestModalByKey('${escHtml(item.kind)}','${escHtml(item.external_id)}')">Request</button>`;
         }
+        const poster = item.poster_url
+          ? `<img class="catalog-poster" src="${escHtml(item.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+          : `<div class="catalog-poster catalog-poster-empty" aria-hidden="true">${escHtml((item.title || '?').slice(0, 1))}</div>`;
+        const overview = item.overview ? `<div class="dim catalog-overview">${escHtml(item.overview)}</div>` : '';
         return `
           <div class="media-card">
-            <div style="display:flex; flex-direction:column; gap:var(--space-sm);">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm);">
-                <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
-                <span class="dim mono">${item.year || ''}</span>
+            <div style="display:flex; gap:var(--space-md); min-width:0;">
+              ${poster}
+              <div style="display:flex; flex-direction:column; gap:var(--space-sm); min-width:0;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm);">
+                  <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
+                  <span class="dim mono">${item.year || ''}</span>
+                </div>
+                <div style="font-size:17px; font-weight:700;">${escHtml(item.title)}</div>
+                ${overview}
               </div>
-              <div style="font-size:17px; font-weight:700;">${escHtml(item.title)}</div>
-              <div class="dim mono">${escHtml(item.kind)} #${escHtml(item.external_id)}</div>
             </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm); padding-top:var(--space-sm); border-top:1px solid var(--border);">
-              <span class="dim">${isTv ? 'TVDB' : 'TMDB'} catalog</span>
+            <div style="display:flex; align-items:center; justify-content:flex-end; gap:var(--space-sm); padding-top:var(--space-sm); border-top:1px solid var(--border);">
               ${action}
             </div>
           </div>
@@ -685,7 +691,7 @@
             <button class="btn" onclick="submitSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
           </div>
           <div class="dim" style="margin-top:var(--space-sm);">
-            Searches TVDB and TMDB together and marks titles already in your library or already requested.
+            Searches shows and movies together and marks titles already in your library or already requested.
           </div>
         </div>
         <div class="discover-grid">${cards}</div>
