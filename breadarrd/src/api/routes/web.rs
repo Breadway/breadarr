@@ -447,10 +447,14 @@ mod tests {
         assert!(!PORTAL_TEMPLATE.contains("themeSwatches"));
         assert!(!PORTAL_TEMPLATE.contains("bread-theme accent:"));
         assert_eq!(occurrences(ADMIN_TEMPLATE, "data-palette="), 4);
-        // Portal phones: brand plus actions on row one, nav on row two.
+        // Portal phones: brand and account controls above the content and
+        // one shared tablist that moves to the bottom edge.
         assert!(PORTAL_TEMPLATE.contains(".portal-header-left { display: contents; }"));
-        assert!(PORTAL_TEMPLATE.contains(".portal-brand-sub { display: none; }"));
+        assert!(PORTAL_TEMPLATE.contains("position: fixed; z-index: 25; inset: auto 0 0;"));
         assert!(PORTAL_TEMPLATE.contains(".portal-user-pill"));
+        let login = PORTAL_TEMPLATE.split("function renderLogin()").nth(1).unwrap()
+            .split("const portalStatuses").next().unwrap();
+        assert!(!login.contains("href=\"/admin\""));
         // Admin phones: secondary topbar controls and the daemon pill
         // collapse instead of wrapping to another button row.
         assert!(ADMIN_TEMPLATE.contains(".topbar-secondary-extra, .theme-toggle { display: none; }"));

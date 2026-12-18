@@ -20,23 +20,32 @@
 
 
 
-    .auth-screen {
-      min-height: 100vh; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; padding: var(--space-xl); gap: var(--space-lg);
+    .auth-screen { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+    .login-layout {
+      display: grid; grid-template-columns: 1.05fr 1fr; width: min(1160px, 100%);
+      min-height: 520px; border: 1px solid var(--border-strong); border-radius: 20px; overflow: hidden;
+      box-shadow: 0 30px 80px #0008;
     }
-    .auth-card {
-      width: min(440px, 100%); background: var(--surface); border: 1px solid var(--border-strong);
-      border-radius: var(--radius-primary); padding: var(--space-xl);
-      display: flex; flex-direction: column; gap: var(--space-lg);
-      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.55);
+    .login-art {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+      padding: 34px; background: linear-gradient(150deg, #26343f, #10151a 65%);
     }
-    .brand-row { display: flex; align-items: center; gap: var(--space-md); }
+    .login-art h1 { font-size: clamp(23px, 3vw, 30px); line-height: 1.15; max-width: 360px; margin: 12px 0 0; }
+    .login-art p { color: #b9c4cc; max-width: 365px; margin: 0; }
+    .login-fan { display: flex; justify-content: center; width: 100%; gap: 12px; margin-top: auto; padding: 26px 4px 6px; }
+    .login-fan .catalog-poster { width: min(28%, 104px); transform: rotate(-7deg); }
+    .login-fan .catalog-poster:nth-child(2) { transform: translateY(-8px); }
+    .login-fan .catalog-poster:nth-child(3) { transform: rotate(7deg); }
+    .login-form { display: grid; place-items: center; padding: 34px; background: var(--bg); }
+    .auth-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: var(--space-lg); }
+    .auth-card h2 { font-size: 20px; margin: 0; }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
     .form-field { display: flex; flex-direction: column; gap: var(--space-xs); }
 
     .portal-header {
       position: sticky; top: 0; z-index: 20;
       background: color-mix(in srgb, var(--surface) 92%, var(--bg));
-      backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
       padding: var(--space-md) var(--space-xl);
     }
     .portal-header-inner {
@@ -49,25 +58,55 @@
     .portal-tab {
       display: inline-flex; align-items: center; gap: 6px;
       padding: var(--space-sm) var(--space-md); border-radius: var(--radius-secondary);
-      border: none; background: transparent; color: var(--on-surface); cursor: pointer;
+      border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 650;
     }
     .portal-tab:hover { background: rgba(245, 245, 245, 0.08); }
-    .portal-tab.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+    .portal-tab.active { background: #ffffff16; color: var(--fg); }
+    .portal-tab svg { display: none; }
 
     .portal-main {
-      max-width: 1180px; width: 100%; margin: 0 auto; padding: var(--space-xl);
+      max-width: 1060px; width: 100%; margin: 0 auto; padding: 22px;
       display: flex; flex-direction: column; gap: var(--space-lg);
     }
 
 
 
+    .portal-title { font-size: 24px; letter-spacing: -.02em; margin: 0; }
+    .portal-subtitle { color: var(--muted); margin: 3px 0 0; }
+    .portal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .portal-filters, .catalog-search { display: flex; flex-wrap: wrap; gap: 8px; }
+    .catalog-search .input { flex: 1 1 200px; }
     .request-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius-primary); padding: var(--space-lg);
-      display: flex; flex-direction: column; gap: var(--space-md);
+      display: flex; gap: 14px; padding: var(--space-lg);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-primary);
     }
+    .request-body { display: flex; flex-direction: column; gap: 9px; flex: 1; min-width: 0; }
+    .request-title { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+    .request-progress { display: grid; gap: 7px; background: var(--surface-sunk); border: 1px solid var(--border); padding: 11px 14px; border-radius: 12px; }
+    .request-progress .mono { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+    .feed-row { display: flex; align-items: center; gap: 12px; }
+    .feed-row > div:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .feed-state { text-align: right; }
+    .status-dot { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .status-dot::before { content: ''; width: 7px; height: 7px; background: currentColor; border-radius: 50%; flex: none; }
+    .status-dot.active { color: var(--accent); }
+    .status-dot.ready { color: var(--status-ok); }
+    .status-dot.waiting { color: var(--status-warn); }
+    .status-dot.declined { color: #ffa49e; }
+    .portal-user-pill { width: 30px; height: 30px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); border-radius: 50%; font-weight: 850; }
+    .portal-brand { font-weight: 850; letter-spacing: -.01em; }
+    .season-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .season-choice { display: flex; align-items: center; gap: 9px; border: 1px solid var(--border-strong); padding: 10px; border-radius: 10px; cursor: pointer; }
+    .season-choice:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+    .season-choice input { accent-color: var(--accent); }
+    .quality-preferences { display: flex; flex-wrap: wrap; gap: 6px; }
+    .quality-preferences label { cursor: pointer; }
+    .quality-preferences label:has(:checked) { background: var(--accent); color: var(--on-accent); }
+    .request-season-tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+    .request-modal-art { display: flex; }
+    .request-modal-heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
-    .progress-track { width: 100%; height: 8px; background: var(--surface-sunk); border-radius: var(--radius-pill); overflow: hidden; }
+    .progress-track { width: 100%; height: 7px; background: #ffffff17; border-radius: var(--radius-pill); overflow: hidden; }
     .progress-fill { height: 100%; background: var(--accent); border-radius: var(--radius-pill); transition: width 0.35s ease; }
 
     .quality-strip {
@@ -102,34 +141,33 @@
     }
 
     @media (max-width: 640px) {
-      .auth-screen { padding: var(--space-md); }
-      .auth-card { padding: var(--space-lg); }
-      .portal-main {
-        padding: var(--space-md);
-        padding-bottom: calc(var(--space-md) + env(safe-area-inset-bottom));
-        gap: var(--space-md);
-      }
-      /* Two compact header rows on phones: brand and account actions
-         share the first row, and the nav strip takes the second row.
-         The header used to wrap to three or four rows before content
-         even started (ARR-46). */
-      .portal-header-inner { flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+      .auth-screen { padding: 12px; }
+      .login-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+      .login-art, .login-form { padding: 22px; }
+      .login-art h1 { margin-top: 0; }
+      .login-fan { display: none; }
+      .portal-main { padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); gap: 12px; }
+      .portal-header-inner { flex-wrap: nowrap; gap: 8px; }
       .portal-header-left { display: contents; }
-      .portal-brand { order: 1; flex: 1 1 auto; min-width: 0; }
-      .portal-brand-sub { display: none; }
-      .portal-header-actions { order: 2; flex-wrap: nowrap; gap: var(--space-xs); flex: 0 0 auto; }
-      .portal-user-pill { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .portal-brand { flex: 1; min-width: 0; }
+      .portal-header-actions { order: 2; flex-wrap: nowrap; gap: 5px; }
+      .portal-header-actions .btn { padding-inline: 6px; white-space: normal; }
       .portal-nav {
-        order: 3;
-        width: 100%;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
+        position: fixed; z-index: 25; inset: auto 0 0; justify-content: space-around;
+        padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+        background: var(--surface-sunk); border-top: 1px solid var(--border); flex-wrap: nowrap;
       }
-      .portal-nav::-webkit-scrollbar { display: none; }
-      .portal-tab { flex: 0 0 auto; white-space: nowrap; }
-      .request-card { padding: var(--space-md); }
-      .toast { left: var(--space-md); right: var(--space-md); bottom: var(--space-md); max-width: none; }
+      .portal-tab { flex: 1; justify-content: center; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 11px; min-height: 48px; }
+      .portal-tab.active { background: transparent; color: var(--accent); }
+      .portal-tab svg { display: block; width: 20px; height: 20px; }
+      .portal-title { font-size: 20px; }
+      .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .request-card { padding: 12px; gap: 9px; }
+      .request-card > .catalog-poster-sm, .feed-row > .catalog-poster-sm { width: 36px; }
+      .request-progress { padding: 8px; }
+      .request-cta { order: 1; width: 100%; }
+      .toast { left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); max-width: none; }
+      .modal { width: 100%; max-height: 92dvh; border-radius: 16px 16px 0 0; }
     }
   </style>
 </head>
@@ -144,7 +182,8 @@
   <div class="modal-backdrop" id="request-modal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="req-modal-title">
       <div class="modal-header">
-        <div>
+        <div class="request-modal-art" id="req-modal-art"></div>
+        <div class="request-modal-heading">
           <div style="font-weight:700; font-size:16px;" id="req-modal-title">Request</div>
           <div class="dim" id="req-modal-sub"></div>
         </div>
@@ -211,6 +250,7 @@
       searchQuery: '',
       searchResults: [],
       searchLoading: false,
+      catalogKind: 'all',
       loginPending: false,
       myRequests: [],
       feedRequests: [],
@@ -271,7 +311,7 @@
       const { path, params } = readHashRoute();
       const tab = ['feed', 'shared'].includes(path) ? 'shared' : path === 'discover' ? 'discover' : 'requests';
       const f = params.get('f');
-      const statusFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved'].includes(f) ? f : 'all';
+      const statusFilter = ['all', 'pending', 'approved', 'downloading', 'available', 'disapproved', 'cancelled'].includes(f) ? f : 'all';
       return { tab, statusFilter, query: (params.get('q') || '').slice(0, 200) };
     }
 
@@ -437,46 +477,44 @@
     // ---------------------------------------------------------------------
     function renderLogin() {
       return `
-        <div class="auth-screen">
-          <div class="auth-card">
-            <div class="brand-row">
-              <div class="brand-mark">B</div>
-              <div>
-                <div style="font-size:19px; font-weight:700;">breadarr requests</div>
-                <div class="dim">Sign in with your Jellyfin account</div>
+        <main class="auth-screen">
+          <div class="login-layout">
+            <section class="login-art" aria-labelledby="login-heading">
+              <span class="brand-mark" aria-label="breadarr">B</span>
+              <h1 id="login-heading">Request a film or show. We will grab it in the background.</h1>
+              <p>Once approved, your request is downloaded and added to Jellyfin. Follow its progress here until it is ready to watch.</p>
+              <div class="login-fan" aria-hidden="true">
+                ${catalogPoster(null, 'TV series')}${catalogPoster(null, 'Films')}${catalogPoster(null, 'Anime')}
               </div>
-            </div>
-            <div class="form-field">
-              <label class="dim" for="login-user">Jellyfin Username</label>
-              <input id="login-user" class="input" placeholder="e.g. maya" autocomplete="username" name="username"
-                oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" autofocus />
-            </div>
-            <div class="form-field">
-              <label class="dim" for="login-pass">Password</label>
-              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password" autocomplete="current-password" name="password"
-                oninput="setLoginError('')" onkeydown="if(event.key==='Enter') doLogin()" />
-            </div>
-            <div id="login-error" class="pill-badge pill-err" role="alert" style="display:none; white-space:normal; justify-content:center;"></div>
-            <button id="login-btn" class="btn suggested-action" style="width:100%; padding:10px 16px;" onclick="doLogin()">Sign in with Jellyfin</button>
-            <div class="dim" style="text-align:center;">
-              Credentials are checked directly by your Jellyfin server and never stored by breadarr.
+            </section>
+            <div class="login-form">
+              <form class="auth-card" onsubmit="event.preventDefault(); doLogin();">
+                <div><h2>Sign in to breadarr</h2><p class="portal-subtitle">Use the same account you use for Jellyfin.</p></div>
+                <div class="form-field">
+                  <label class="dim" for="login-user">Jellyfin username</label>
+                  <input id="login-user" class="input" autocomplete="username" name="username" oninput="setLoginError('')" />
+                </div>
+                <div class="form-field">
+                  <label class="dim" for="login-pass">Password</label>
+                  <input id="login-pass" class="input" type="password" autocomplete="current-password" name="password" oninput="setLoginError('')" />
+                </div>
+                <div id="login-error" class="pill-badge pill-err" role="alert" style="display:none; white-space:normal;"></div>
+                <button id="login-btn" class="btn suggested-action" type="submit">Sign in with Jellyfin</button>
+                <div class="dim" style="text-align:center;">Your password is checked by Jellyfin and is never stored by breadarr.</div>
+              </form>
             </div>
           </div>
-          <a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in, not your Jellyfin login. Household accounts will be asked for credentials they do not have.">Admin console</a>
-        </div>
-      `;
+        </main>`;
     }
 
+    const portalStatuses = {
+      pending: ['waiting', 'Waiting for approval'], approved: ['active', 'Looking for a release'],
+      downloading: ['active', 'Downloading'], available: ['ready', 'Ready on Jellyfin'],
+      disapproved: ['declined', 'Declined'], cancelled: ['', 'Cancelled']
+    };
     function statusBadge(r) {
-      switch (r.status) {
-        case 'pending': return '<span class="pill-badge pill-warn">Pending Approval</span>';
-        case 'approved': return '<span class="pill-badge pill-accent">Approved &middot; Searching</span>';
-        case 'downloading': return '<span class="pill-badge pill-accent">Downloading</span>';
-        case 'available': return '<span class="pill-badge pill-ok">Available on Jellyfin</span>';
-        case 'disapproved': return '<span class="pill-badge pill-err">Disapproved</span>';
-        case 'cancelled': return '<span class="pill-badge pill-muted">Cancelled</span>';
-        default: return `<span class="pill-badge pill-muted">${escHtml(r.status)}</span>`;
-      }
+      const [tone, label] = portalStatuses[r.status] || ['', 'Status unavailable'];
+      return `<span class="status-dot ${tone}">${label}</span>`;
     }
 
     function qualityStrip(q) {
@@ -498,31 +536,27 @@
       if (!d) return '';
       const active = r.status === 'downloading' || r.status === 'approved';
       if (!active) return '';
-      const pct = Math.round((d.progress || 0) * 100);
+      const pct = Math.round(Math.max(0, Math.min(1, Number(d.progress) || 0)) * 100);
       // A failed grab is not a 0% download: say what happened instead of
       // drawing an empty progress bar with "0 B/s, ETA ?".
       if (d.state === 'failed') {
-        return `<div class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</div>`;
+        return `<div class="pill-badge pill-err" style="align-self:flex-start;">Could not start the download. Breadarr will try again.</div>`;
       }
       // Nothing is transferring yet: no meter to show, and no raw daemon
       // state to echo (ARR-49). The status pill above already carries the
       // lifecycle word, so say only that the transfer has not started.
       if (pct <= 0 && !d.download_speed_bps) {
-        return `<div class="dim">Waiting for the download to start</div>`;
+        return '<div class="dim">Waiting for the download to start</div>';
       }
       return `
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          <div style="display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px;">
-            <div class="mono" style="font-size:12px; display:flex; gap:12px; flex-wrap:wrap;">
-              ${d.size_bytes ? `<span>${fmtBytes(d.downloaded_bytes)} / ${fmtBytes(d.size_bytes)} (${pct}%)</span>` : `<span>${pct}%</span>`}
-              <span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span>
-              <span>ETA: ${fmtEta(d.eta_secs)}</span>
-              ${d.seeders != null ? `<span class="dim">${d.seeders} seeders</span>` : ''}
-            </div>
-          </div>
+        <div class="request-progress">
           <div class="progress-track" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="progress-fill" style="width:${pct}%;"></div></div>
-        </div>
-      `;
+          <div class="mono">
+            <span>${pct}%${d.size_bytes ? ' &middot; ' + fmtBytes(d.downloaded_bytes) + ' of ' + fmtBytes(d.size_bytes) : ''}</span>
+            ${d.download_speed_bps ? `<strong style="color:var(--accent)">${fmtSpeed(d.download_speed_bps)}</strong>` : ''}
+            ${d.eta_secs != null ? `<span>About ${fmtEta(d.eta_secs)} left</span>` : ''}
+          </div>
+        </div>`;
     }
 
     function requestCard(r, personal) {
@@ -542,25 +576,27 @@
           </div>` : '';
       const disapproveEditor = state.disapproveTargetId === r.id ? `
           <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap; align-items:center;">
-            <input id="disapprove-reason-input" class="input compact" style="flex:1; min-width:220px;" placeholder="Reason shown to @${escHtml(r.username)} (optional)..."
+              <input id="disapprove-reason-input" class="input compact" style="flex:1; min-width:0;" aria-label="Reason for declining" placeholder="Optional reason for ${escHtml(r.username)}"
               value="${escHtml(state.disapproveDraft || '')}"
               oninput="state.disapproveDraft=this.value" onkeydown="if(event.key==='Enter') confirmDisapprove(${r.id})" />
             <button class="btn destructive-action secondary"${pendingAttrs('disapprove-' + r.id)} onclick="confirmDisapprove(${r.id})">${busyLabel('disapprove-' + r.id, 'Disapproving...', 'Confirm Disapprove')}</button>
             <button class="btn secondary" onclick="state.disapproveTargetId=null; state.disapproveDraft=''; render();">Cancel</button>
           </div>` : '';
       return `
-        <div class="request-card">
+        <article class="request-card">
+          ${catalogPoster(r.poster_url, r.title, 'catalog-poster-sm')}
+          <div class="request-body">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:var(--space-md); flex-wrap:wrap;">
             <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
               <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
                 <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
-                <span style="font-size:16px; font-weight:700;">${escHtml(r.title)}</span>
+                <span class="request-title">${escHtml(r.title)}</span>
                 <span class="dim">(${r.year || '?'})</span>
                 ${statusBadge(r)}
               </div>
               <div class="dim">
                 ${!personal ? `Requested by <span class="mono">@${escHtml(r.username)}</span> &middot; ` : ''}
-                Scope: <span class="mono">${escHtml(r.scope)}</span> &middot; <span title="${escHtml(fmtDate(r.created_at))}">${fmtRelativeDate(r.created_at)}</span>
+                ${escHtml(r.scope)} &middot; <span title="${escHtml(fmtDate(r.created_at))}">${fmtRelativeDate(r.created_at)}</span>
                 ${r.note ? ' &middot; Note: &quot;' + escHtml(r.note) + '&quot;' : ''}
               </div>
             </div>
@@ -575,38 +611,51 @@
           ${disapproveEditor}
           ${downloadBlock(r)}
           ${qualityStrip(r.quality)}
-          ${r.admin_note ? `<div class="dim" style="${r.status === 'disapproved' ? 'color:#ff8b92;' : ''}">${r.status === 'disapproved' ? 'Reason: ' : 'Status note: '}${escHtml(r.admin_note)}</div>` : ''}
-        </div>
-      `;
+          ${r.admin_note ? `<div class="dim">${r.status === 'disapproved' ? 'Reason: ' : 'Status note: '}${escHtml(r.admin_note)}</div>` : ''}
+          </div>
+        </article>`;
     }
 
     function renderRequestList(list, personal) {
-      const count = (s) => list.filter(r => r.status === s).length;
+      const filters = [['all','All'], ['pending','Waiting'], ['approved','Searching'], ['downloading','Downloading'], ['available','Ready'], ['disapproved','Declined'], ['cancelled','Cancelled']];
+      const count = status => list.filter(r => r.status === status).length;
       const shown = list.filter(r => state.statusFilter === 'all' || r.status === state.statusFilter);
-      const cards = shown.map(r => requestCard(r, personal)).join('') || `
-        <div class="card empty-state">
-          <div style="font-weight:700; margin-bottom:6px;">No requests here yet</div>
-          <div class="dim" style="margin-bottom:var(--space-md);">Search for a show or movie to submit a request.</div>
-          <button class="btn suggested-action" onclick="goPortalTab('discover')">Discover &amp; Request</button>
-        </div>`;
+      const cards = shown.map(r => personal || (state.currentUser?.is_admin && r.status === 'pending')
+        ? requestCard(r, personal) : renderFeedRow(r)).join('') || `
+        <div class="card empty-state"><strong>No matching requests</strong><div class="dim">${list.length ? 'Choose another filter.' : 'Find a film or show in Discover to get started.'}</div></div>`;
       return `
-        <div class="stats-grid">
-          <button class="stat-card ${state.statusFilter === 'all' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'all'}" onclick="setStatusFilter('all')"><span class="stat-label">All Requests</span><span class="stat-value">${list.length}</span></button>
-          <button class="stat-card ${state.statusFilter === 'pending' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'pending'}" onclick="setStatusFilter('pending')"><span class="stat-label">Pending Approval</span><span class="stat-value" style="color:var(--status-warn);">${count('pending')}</span></button>
-          <button class="stat-card ${state.statusFilter === 'approved' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'approved'}" onclick="setStatusFilter('approved')"><span class="stat-label">Approved</span><span class="stat-value" style="color:var(--accent);">${count('approved')}</span></button>
-          <button class="stat-card ${state.statusFilter === 'downloading' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'downloading'}" onclick="setStatusFilter('downloading')"><span class="stat-label">Downloading</span><span class="stat-value" style="color:var(--accent);">${count('downloading')}</span></button>
-          <button class="stat-card ${state.statusFilter === 'available' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'available'}" onclick="setStatusFilter('available')"><span class="stat-label">Available on Jellyfin</span><span class="stat-value" style="color:var(--status-ok);">${count('available')}</span></button>
-          <button class="stat-card ${state.statusFilter === 'disapproved' ? 'active' : ''}" aria-pressed="${state.statusFilter === 'disapproved'}" onclick="setStatusFilter('disapproved')"><span class="stat-label">Disapproved</span><span class="stat-value" style="color:var(--status-err);">${count('disapproved')}</span></button>
+        <div>
+          <h1 class="portal-title">${personal ? 'My requests' : 'What the household is getting'}</h1>
+          <p class="portal-subtitle">${personal ? `${count('pending') + count('approved') + count('downloading')} in progress &middot; ${count('available')} ready` : 'Everyone’s requests in one place.'}</p>
         </div>
-        <div style="display:flex; align-items:center; justify-content:flex-end; gap:var(--space-md); flex-wrap:wrap;">
-          <button class="btn suggested-action" onclick="goPortalTab('discover')">+ Request Show / Movie</button>
+        <div class="portal-toolbar">
+          <div class="portal-filters" aria-label="Filter requests">
+            ${filters.map(([key, label]) => `<button class="chip ${state.statusFilter === key ? 'active' : ''}" aria-pressed="${state.statusFilter === key}" onclick="setStatusFilter('${key}')">${label} <span class="mono">${key === 'all' ? list.length : count(key)}</span></button>`).join('')}
+          </div>
+          ${personal ? `<button class="btn suggested-action request-cta" onclick="goPortalTab('discover')">+ Request something new</button>` : ''}
         </div>
-        <div style="display:flex; flex-direction:column; gap:var(--space-md);">${cards}</div>
-      `;
+        <div style="display:flex; flex-direction:column; gap:10px;">${cards}</div>`;
+    }
+
+    function renderFeedRow(r) {
+      const transferring = r.status === 'downloading' && r.download && r.download.state !== 'failed';
+      const time = r.created_at;
+      return `
+        <article class="card feed-row">
+          ${catalogPoster(r.poster_url, r.title, 'catalog-poster-sm')}
+          <div>
+            <strong>${escHtml(r.username)}</strong> <span class="dim">requested</span> <strong>${escHtml(r.title)}</strong> <span class="dim">${escHtml(r.scope)}</span>
+            <div class="dim" title="${escHtml(fmtDate(time))}">${escHtml(fmtRelativeDate(time))}${r.note ? ' &middot; ' + escHtml(r.note) : ''}</div>
+          </div>
+          <div class="feed-state">${statusBadge(r)}
+            ${transferring ? `<div class="dim mono">${Math.round(r.download.progress * 100)}% &middot; ${fmtSpeed(r.download.download_speed_bps)}</div>` : ''}
+          </div>
+        </article>`;
     }
 
     function renderDiscover() {
       const cards = state.searchResults.map((item, idx) => {
+        if (state.catalogKind !== 'all' && item.kind !== state.catalogKind) return '';
         const isTv = item.kind === 'series';
         let action = '';
         if (item.in_library) {
@@ -626,21 +675,20 @@
             <div class="catalog-card-footer">${action}</div>
           </article>
         `;
-      }).join('') || `<div class="card"><span class="dim">${state.searchQuery ? 'No results.' : 'Search for something to request.'}</span></div>`;
+      }).join('') || `<div class="card"><span class="dim">${state.searchLoading ? 'Searching the catalog...' : state.searchQuery ? 'No matching titles.' : 'Search for something to request.'}</span></div>`;
 
       return `
-        <div class="card">
-          <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-            <input id="discover-search" class="input" style="flex:1; min-width:240px;" aria-label="Search catalog"
-              placeholder="Search TV shows, anime, and movies to request..."
+        <div><h1 class="portal-title">Find something to watch</h1><p class="portal-subtitle">Search films and shows, then request what you want to watch.</p></div>
+        <div class="catalog-search">
+            <input id="discover-search" class="input" aria-label="Search catalog"
+              placeholder="Search for a film or show"
               value="${escHtml(state.searchQuery)}"
               oninput="onSearchInput(this.value)"
               onkeydown="if(event.key==='Enter') submitSearch()" />
             <button class="btn" onclick="submitSearch()" ${state.searchLoading ? 'disabled' : ''}>${state.searchLoading ? 'Searching...' : 'Search'}</button>
-          </div>
-          <div class="dim" style="margin-top:var(--space-sm);">
-            Searches shows and movies together and marks titles already in your library or already requested.
-          </div>
+        </div>
+        <div class="portal-filters" aria-label="Filter catalog by type">
+          ${[['all', 'All'], ['series', 'Series'], ['movie', 'Films']].map(([key, label]) => `<button id="catalog-kind-${key}" class="chip ${state.catalogKind === key ? 'active' : ''}" aria-pressed="${state.catalogKind === key}" onclick="state.catalogKind='${key}'; render();">${label}</button>`).join('')}
         </div>
         <div class="catalog-grid">${cards}</div>
       `;
@@ -674,22 +722,18 @@
         <header class="portal-header">
           <div class="portal-header-inner">
             <div class="portal-header-left">
-              <div class="brand-row portal-brand">
-                <div class="brand-mark" style="width:32px;height:32px;font-size:15px;">B</div>
-                <div>
-                  <div style="font-weight:700; font-size:16px;">breadarr requests</div>
-                  <div class="dim mono portal-brand-sub" style="margin-top:-2px;">Jellyfin Media Portal</div>
-                </div>
-              </div>
+              <div class="brand-row portal-brand"><div class="brand-mark" aria-hidden="true">B</div> breadarr</div>
               <nav class="portal-nav" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
-                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" id="portal-tab-requests" role="tab" aria-selected="${state.portalTab === 'requests'}" aria-controls="portal-main" tabindex="${state.portalTab === 'requests' ? '0' : '-1'}" onclick="goPortalTab('requests')">My Requests</button>
-                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" id="portal-tab-discover" role="tab" aria-selected="${state.portalTab === 'discover'}" aria-controls="portal-main" tabindex="${state.portalTab === 'discover' ? '0' : '-1'}" onclick="goPortalTab('discover')">Discover &amp; Request</button>
-                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" id="portal-tab-shared" role="tab" aria-selected="${state.portalTab === 'shared'}" aria-controls="portal-main" tabindex="${state.portalTab === 'shared' ? '0' : '-1'}" onclick="goPortalTab('shared')">Household Feed</button>
+                ${[
+                  ['requests', 'My requests', '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'],
+                  ['discover', 'Discover', '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.4-4.4"/>'],
+                  ['shared', 'Household feed', '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.8"/><circle cx="9" cy="7" r="4"/>' ]
+                ].map(([key, label, icon]) => `<button class="portal-tab ${state.portalTab === key ? 'active' : ''}" id="portal-tab-${key}" role="tab" aria-selected="${state.portalTab === key}" aria-controls="portal-main" tabindex="${state.portalTab === key ? '0' : '-1'}" onclick="goPortalTab('${key}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${icon}</svg>${label}</button>`).join('')}
               </nav>
             </div>
             <div class="portal-header-actions">
-              <span class="pill-badge pill-jellyfin portal-user-pill">@${escHtml(user.username)} &middot; Jellyfin${user.is_admin ? ' &middot; admin' : ''}</span>
-              ${user.is_admin ? '<a class="btn secondary" href="/admin" title="Operator console. It uses a separate sign in on top of Jellyfin.">Admin console</a>' : ''}
+              <span class="portal-user-pill" title="${escHtml(user.username)}" aria-label="Signed in as ${escHtml(user.username)}">${escHtml(Array.from(user.username)[0]?.toUpperCase() || '?')}</span>
+              ${user.is_admin ? '<a class="btn secondary" href="/admin" title="The operator console uses a separate sign in.">Admin console</a>' : ''}
               <button class="btn secondary" onclick="doLogout()">Sign out</button>
             </div>
           </div>
@@ -707,7 +751,16 @@
     }
 
     function render() {
-      document.getElementById('root').innerHTML = state.signedIn ? renderPortal() : renderLogin();
+      const root = document.getElementById('root');
+      const focused = root.contains(document.activeElement) ? document.activeElement : null;
+      const id = focused?.id;
+      const selection = focused?.type === 'text' ? [focused.selectionStart, focused.selectionEnd] : null;
+      root.innerHTML = state.signedIn ? renderPortal() : renderLogin();
+      const next = id && document.getElementById(id);
+      if (next && !root.inert) {
+        next.focus({ preventScroll: true });
+        if (selection) next.setSelectionRange(...selection);
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -852,13 +905,14 @@
     }
 
     function openRequestModal(kind, externalId, title, year, posterUrl) {
-      state.requestTarget = { kind, external_id: externalId, title, year };
+      state.requestTarget = { kind, external_id: externalId, title, year, preference: '' };
       state.requestSeasons = [];
       state.requestSeasonsLoading = kind === 'series';
       state.requestSeasonsError = '';
       state.requestSelectedSeasons = [];
-      document.getElementById('req-modal-title').textContent = 'Request: ' + title + (year ? ' (' + year + ')' : '');
-      document.getElementById('req-modal-sub').textContent = 'Requesting as @' + (state.currentUser ? state.currentUser.username : '?') + ' (Jellyfin)';
+      document.getElementById('req-modal-art').innerHTML = catalogPoster(posterUrl, title, 'catalog-poster-sm');
+      document.getElementById('req-modal-title').textContent = 'Request ' + title + (year ? ' (' + year + ')' : '');
+      document.getElementById('req-modal-sub').textContent = 'As ' + (state.currentUser?.username || '?') + '. An admin approves before anything downloads.';
       renderRequestModalBody();
       openDialog(document.getElementById('request-modal'), document.getElementById('root'));
       if (kind === 'series') loadRequestSeasons();
@@ -973,6 +1027,9 @@
     function renderRequestModalBody() {
       const t = state.requestTarget;
       if (!t) return;
+      const modalBody = document.getElementById('req-modal-body');
+      const draft = document.getElementById('req-note')?.value || '';
+      const focusedId = modalBody.contains(document.activeElement) ? document.activeElement.id : '';
       let seasonPicker = '';
       if (t.kind === 'series') {
         if (state.requestSeasonsLoading) {
@@ -987,6 +1044,8 @@
         } else {
           const validationError = requestSeasonValidationError();
           const selectedCount = state.requestSelectedSeasons.length;
+          const episodeCount = state.requestSeasons.reduce((count, season) =>
+            count + (state.requestSelectedSeasons.includes(season.season_number) ? season.episode_count : 0), 0);
           const anyStarted = state.requestSeasons.some(s => seasonHasStarted(s, todayString()));
           const rows = state.requestSeasons.map(s => {
             const checked = state.requestSelectedSeasons.includes(s.season_number);
@@ -994,40 +1053,46 @@
               ? ` <span class="dim">aired ${escHtml(s.latest_air_date && s.first_air_date && s.latest_air_date !== s.first_air_date ? s.first_air_date + ' to ' + s.latest_air_date : (s.first_air_date || s.latest_air_date))}</span>`
               : '';
             return `
-              <label class="list-row" style="display:flex;">
-                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleRequestSeason(${s.season_number}, this.checked)" style="accent-color:var(--accent);" />
-                <span>Season ${s.season_number}: <strong>${s.episode_count} episode${s.episode_count === 1 ? '' : 's'}</strong>${aired}</span>
+              <label class="season-choice">
+                <input id="request-season-${s.season_number}" type="checkbox" ${checked ? 'checked' : ''} onchange="toggleRequestSeason(${s.season_number}, this.checked)" />
+                <span><strong>Season ${s.season_number}</strong><br><span class="dim">${s.episode_count} episode${s.episode_count === 1 ? '' : 's'}${aired}</span></span>
               </label>`;
           }).join('');
           seasonPicker = `
-            <div class="form-field">
-              <label class="dim">Seasons to request (latest aired season preselected when one has aired)</label>
-              ${anyStarted ? '' : `<div class="dim">No season has aired yet, so nothing is preselected. Select a season explicitly to request it.</div>`}
-              <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-                <button class="btn secondary" onclick="selectLatestRequestSeason()">Latest season only</button>
-                <button class="btn secondary" onclick="selectAllRequestSeasons()">Select all seasons</button>
+            <div class="form-field" role="group" aria-labelledby="season-picker-label">
+              <strong id="season-picker-label">Which seasons?</strong>
+              ${anyStarted ? '' : `<div class="dim">No season has aired yet. Choose the seasons you want to request.</div>`}
+              <div class="season-choices">${rows}</div>
+              <div class="dim" role="status">${selectedCount} ${selectedCount === 1 ? 'season' : 'seasons'} &middot; ${episodeCount} ${episodeCount === 1 ? 'episode' : 'episodes'}</div>
+              <div class="request-season-tools">
+                <button class="btn secondary" id="pick-latest" onclick="selectLatestRequestSeason()">Latest aired season</button>
+                <button class="btn secondary" id="pick-all" onclick="selectAllRequestSeasons()">Select all seasons</button>
               </div>
-              <div class="boxed-list" style="display:flex; flex-direction:column; gap:var(--space-xs);">${rows}</div>
-              <div class="dim">${selectedCount} of ${state.requestSeasons.length} season(s) selected${selectedCount === state.requestSeasons.length ? ': all seasons' : ''}</div>
               ${validationError ? `<div class="pill-badge pill-err" style="white-space:normal;">${escHtml(validationError)}</div>` : ''}
             </div>`;
         }
       }
       const submitDisabled = t.kind === 'series' && !!requestSeasonValidationError();
-      document.getElementById('req-modal-body').innerHTML = `
+      modalBody.innerHTML = `
         ${seasonPicker}
+        <div class="form-field" role="group" aria-labelledby="quality-picker-label">
+          <strong id="quality-picker-label">Quality preference</strong>
+          <span class="dim">Optional guidance for the admin, not a download rule.</span>
+          <div class="quality-preferences">
+            ${[['', 'Best available'], ['1080p or better', '1080p or better'], ['Any file size', 'Any file size']].map(([value, label]) => `<label class="chip"><input type="radio" name="request-quality" value="${value}" ${t.preference === value ? 'checked' : ''} onchange="state.requestTarget.preference=this.value">${label}</label>`).join('')}
+          </div>
+        </div>
         <div class="form-field">
           <label class="dim" for="req-note">Optional note for the admin</label>
-          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." autocomplete="off" />
+          <input id="req-note" class="input compact" value="${escHtml(draft)}" placeholder="For example, dual audio or 1080p" autocomplete="off" />
         </div>
-        <div class="dim">
-          Once approved, breadarr grabs the best-scoring release automatically. This page shows approval state, live download speed, and the quality that was grabbed.
-        </div>
+        <div id="req-submit-error" class="dim" role="alert"></div>
         <div style="display:flex; justify-content:flex-end; gap:var(--space-sm); margin-top:var(--space-xs);">
           <button class="btn" onclick="closeRequestModal()">Cancel</button>
-          <button class="btn suggested-action" onclick="submitRequest()" ${submitDisabled ? 'disabled' : ''}>Submit Request</button>
+          <button id="req-submit" class="btn suggested-action" onclick="submitRequest()" ${submitDisabled ? 'disabled' : ''}>Send request</button>
         </div>
       `;
+      if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
     }
 
     function closeRequestModal() {
@@ -1039,7 +1104,7 @@
 
     async function submitRequest() {
       const t = state.requestTarget;
-      if (!t) return;
+      if (!t || t.submitting) return;
       const validationError = requestSeasonValidationError();
       if (validationError) {
         toast(validationError, true);
@@ -1071,17 +1136,30 @@
         scope,
         season_number: season,
         season_numbers: seasonNumbers,
-        note: note ? note.value.trim() : ''
+        note: [t.preference && 'Quality preference: ' + t.preference, note?.value.trim()].filter(Boolean).join('. ')
       };
+      t.submitting = true;
+      const button = document.getElementById('req-submit');
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = 'Sending...';
+      document.getElementById('req-submit-error').textContent = '';
       try {
         await api('/requests', { method: 'POST', body });
+        if (state.requestTarget !== t) { await refreshRequests(); return; }
         closeRequestModal();
         toast('Request submitted for admin approval');
         state.statusFilter = 'all';
         goPortalTab('requests');
         await refreshRequests();
-        runSearch();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) {
+        if (state.requestTarget === t) {
+          t.submitting = false;
+          renderRequestModalBody();
+          document.getElementById('req-submit-error').textContent = e.message;
+          document.getElementById('req-submit').focus();
+        } else toast(e.message, true);
+      }
     }
 
     document.addEventListener('keydown', (e) => {
