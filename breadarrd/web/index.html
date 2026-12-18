@@ -1635,29 +1635,24 @@
       const rows = results.map((r, idx) => {
         const addKey = 'add-catalog-' + r.kind + '-' + r.external_id;
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
-        const poster = r.poster_url
-          ? `<img class="catalog-poster catalog-poster-sm" src="${escHtml(r.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-          : `<div class="catalog-poster catalog-poster-sm catalog-poster-empty" aria-hidden="true">${escHtml((r.title || '?').slice(0, 1))}</div>`;
-        const overview = r.overview ? `<div class="dim catalog-overview" style="-webkit-line-clamp:2;">${escHtml(r.overview)}</div>` : '';
+        const overview = r.overview ? `<div class="dim catalog-overview">${escHtml(r.overview)}</div>` : '';
         return `
-          <div class="list-row">
-            <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              ${poster}
-              <span class="pill-badge ${r.kind === 'series' ? 'pill-tv' : 'pill-movie'}">${r.kind === 'series' ? 'TV (TVDB)' : 'Movie (TMDB)'}</span>
-              <div style="min-width:0;">
-                <div style="font-weight:700;">${escHtml(r.title)} <span class="dim">(${r.year || '-'})</span></div>
-                ${overview}
-                <div class="dim mono">ID #${escHtml(r.external_id)} \u2192 ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>
-                ${actionErrorPill(addKey)}
-              </div>
+          <article class="catalog-card card">
+            ${catalogPoster(r.poster_url, r.title)}
+            <h2>${escHtml(r.title)}</h2>
+            <div class="dim">${r.kind === 'series' ? 'Series' : 'Film'}${r.year ? ' &middot; ' + r.year : ''}</div>
+            ${overview}
+            ${root ? `<div class="dim catalog-path">Folder: ${escHtml(root)}/${escHtml(r.title)}${r.year ? ' (' + r.year + ')' : ''}</div>` : ''}
+            ${actionErrorPill(addKey)}
+            <div class="catalog-card-footer">
+              <button class="btn secondary suggested-action" aria-label="Add and monitor ${escHtml(r.title)}"${pendingAttrs(addKey)} onclick="addCatalog(${idx})">${busyLabel(addKey, 'Adding...', 'Add &amp; Monitor')}</button>
             </div>
-            <button class="btn suggested-action"${pendingAttrs(addKey)} onclick="addCatalog(${idx})">${busyLabel(addKey, 'Adding...', 'Add &amp; Monitor')}</button>
-          </div>`;
+          </article>`;
       }).join('');
       const resultsBlock = state.addLoading
         ? `<div class="boxed-list" aria-busy="true"><div class="list-row"><span class="dim" role="status">Searching TVDB and TMDB...</span></div><div class="skeleton-row"><div class="skeleton-bar" style="width:55%;"></div></div><div class="skeleton-row"><div class="skeleton-bar" style="width:72%;"></div></div></div>`
         : results.length
-        ? `<div class="boxed-list">${rows}</div>`
+        ? `<div class="catalog-grid">${rows}</div>`
         : `<div class="card"><span class="dim">Search TVDB and TMDB to add shows or movies.</span></div>`;
 
       return `

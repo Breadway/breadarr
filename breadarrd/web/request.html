@@ -60,12 +60,6 @@
     }
 
 
-    .discover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--space-md); }
-    .media-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-primary);
-      padding: var(--space-lg); display: flex; flex-direction: column;
-      justify-content: space-between; gap: var(--space-md);
-    }
 
     .request-card {
       background: var(--surface); border: 1px solid var(--border);
@@ -134,8 +128,7 @@
       }
       .portal-nav::-webkit-scrollbar { display: none; }
       .portal-tab { flex: 0 0 auto; white-space: nowrap; }
-      .discover-grid { grid-template-columns: 1fr; }
-      .request-card, .media-card { padding: var(--space-md); }
+      .request-card { padding: var(--space-md); }
       .toast { left: var(--space-md); right: var(--space-md); bottom: var(--space-md); max-width: none; }
     }
   </style>
@@ -616,37 +609,25 @@
     }
 
     function renderDiscover() {
-      const cards = state.searchResults.map(item => {
+      const cards = state.searchResults.map((item, idx) => {
         const isTv = item.kind === 'series';
         let action = '';
         if (item.in_library) {
           action = '<span class="pill-badge pill-ok">In library</span>';
         } else if (item.request_status && ['pending', 'approved', 'downloading', 'available'].includes(item.request_status)) {
-          action = `<span class="pill-badge pill-accent">${escHtml(item.request_status)}</span>`;
+          action = statusBadge({status: item.request_status});
         } else {
-          action = `<button class="btn suggested-action" onclick="openRequestModalByKey('${escHtml(item.kind)}','${escHtml(item.external_id)}')">Request</button>`;
+          action = `<button class="btn secondary suggested-action" aria-label="Request ${escHtml(item.title)}" onclick="openCatalogRequest(${idx})">Request</button>`;
         }
-        const poster = item.poster_url
-          ? `<img class="catalog-poster" src="${escHtml(item.poster_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
-          : `<div class="catalog-poster catalog-poster-empty" aria-hidden="true">${escHtml((item.title || '?').slice(0, 1))}</div>`;
         const overview = item.overview ? `<div class="dim catalog-overview">${escHtml(item.overview)}</div>` : '';
         return `
-          <div class="media-card">
-            <div style="display:flex; gap:var(--space-md); min-width:0;">
-              ${poster}
-              <div style="display:flex; flex-direction:column; gap:var(--space-sm); min-width:0;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm);">
-                  <span class="pill-badge ${isTv ? 'pill-tv' : 'pill-movie'}">${isTv ? 'TV' : 'Movie'}</span>
-                  <span class="dim mono">${item.year || ''}</span>
-                </div>
-                <div style="font-size:17px; font-weight:700;">${escHtml(item.title)}</div>
-                ${overview}
-              </div>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:flex-end; gap:var(--space-sm); padding-top:var(--space-sm); border-top:1px solid var(--border);">
-              ${action}
-            </div>
-          </div>
+          <article class="catalog-card card">
+            ${catalogPoster(item.poster_url, item.title)}
+            <h2>${escHtml(item.title)}</h2>
+            <div class="dim">${isTv ? 'Series' : 'Film'}${item.year ? ' &middot; ' + item.year : ''}</div>
+            ${overview}
+            <div class="catalog-card-footer">${action}</div>
+          </article>
         `;
       }).join('') || `<div class="card"><span class="dim">${state.searchQuery ? 'No results.' : 'Search for something to request.'}</span></div>`;
 
@@ -664,7 +645,7 @@
             Searches shows and movies together and marks titles already in your library or already requested.
           </div>
         </div>
-        <div class="discover-grid">${cards}</div>
+        <div class="catalog-grid">${cards}</div>
       `;
     }
 
@@ -868,12 +849,12 @@
       restoreDiscoverFocus();
     }
 
-    function openRequestModalByKey(kind, externalId) {
-      const item = state.searchResults.find(r => r.kind === kind && r.external_id === externalId);
-      if (item) openRequestModal(item.kind, item.external_id, item.title, item.year);
+    function openCatalogRequest(index) {
+      const item = state.searchResults[index];
+      if (item) openRequestModal(item.kind, item.external_id, item.title, item.year, item.poster_url);
     }
 
-    function openRequestModal(kind, externalId, title, year) {
+    function openRequestModal(kind, externalId, title, year, posterUrl) {
       state.requestTarget = { kind, external_id: externalId, title, year };
       state.requestSeasons = [];
       state.requestSeasonsLoading = kind === 'series';

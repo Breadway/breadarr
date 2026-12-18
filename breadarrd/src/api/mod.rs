@@ -335,7 +335,7 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
 script-src 'self' 'unsafe-inline'; \
 style-src 'self' 'unsafe-inline'; \
 font-src 'self'; \
-img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self'; \
+img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com https://thetvdb.com; media-src 'self' blob:; connect-src 'self'; \
 frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 async fn security_headers(req: Request, next: Next) -> Response {
@@ -564,6 +564,8 @@ mod tests {
         assert!(!CONTENT_SECURITY_POLICY.contains("fonts.googleapis.com"));
         assert!(!CONTENT_SECURITY_POLICY.contains("fonts.gstatic.com"));
         assert!(!CONTENT_SECURITY_POLICY.contains("script-src *"));
+        assert!(CONTENT_SECURITY_POLICY.contains("https://image.tmdb.org https://artworks.thetvdb.com"));
+        assert!(!CONTENT_SECURITY_POLICY.contains("data: https:;"));
     }
 
     #[test]

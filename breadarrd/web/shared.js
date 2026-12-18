@@ -47,6 +47,25 @@ function escHtml(s) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// The browser loads only known artwork CDNs, with no Referer. Breadarr
+// does not proxy arbitrary URLs or store images. The tile remains usable
+// offline, and a missing or failed image leaves the same size fallback.
+function catalogPoster(url, title, size = 'catalog-poster-full') {
+  let artwork = '';
+  try {
+    const u = new URL(url);
+    if (['https://image.tmdb.org', 'https://artworks.thetvdb.com', 'https://thetvdb.com'].includes(u.origin)
+        && !u.username && !u.password) {
+      artwork = `<img src="${escHtml(u.href)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`;
+    }
+  } catch (_) { /* No usable artwork. */ }
+  const name = String(title || '?');
+  const shades = ['#17686a', '#765019', '#584078', '#873d5a', '#394c71'];
+  const shade = shades[Array.from(name).reduce((n, c) => (n + c.codePointAt(0)) % shades.length, 0)];
+  const label = size === 'catalog-poster-sm' ? Array.from(name)[0] : name;
+  return `<div class="catalog-poster ${size}" style="--poster-color:${shade}" aria-hidden="true"><span>${escHtml(label)}</span>${artwork}</div>`;
+}
+
 function fmtBytes(n) {
   if (n == null || !isFinite(n)) return '?';
   if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
