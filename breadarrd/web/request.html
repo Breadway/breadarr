@@ -239,6 +239,19 @@
     /* Phone layout: the portal is mostly stacked cards already, so this
        mainly tightens spacing, grows touch targets, and turns modals into
        bottom sheets. */
+    /* Visible keyboard focus (ARR-48): buttons, links, chips, switches,
+       and clickable rows get a consistent accent ring. */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .list-row.clickable:focus-visible { outline-offset: -2px; }
+    button.pill-badge { border: none; cursor: pointer; font-family: inherit; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px;
+      padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
     @media (max-width: 900px) {
       .portal-header { padding: var(--space-sm) var(--space-md); }
       .portal-header-inner { gap: var(--space-sm); }
@@ -295,7 +308,7 @@
   <div id="root"><div class="auth-screen"><div class="auth-card"><span class="dim">Loading...</span></div></div></div>
 
   <div class="modal-backdrop" id="request-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="req-modal-title">
       <div class="modal-header">
         <div>
           <div style="font-weight:700; font-size:16px;" id="req-modal-title">Request</div>
@@ -307,7 +320,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     'use strict';
@@ -557,7 +570,7 @@
     // ---------------------------------------------------------------------
     function themeSwatches() {
       return Object.entries(PALETTES).map(([k, p]) =>
-        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}"></button>`
+        `<button class="theme-swatch ${currentPalette === k ? 'active' : ''}" style="background:${p.accent};" onclick="applyPalette('${k}')" title="${p.label}" aria-label="${p.label} accent" aria-pressed="${currentPalette === k}"></button>`
       ).join('');
     }
 
@@ -573,13 +586,13 @@
               </div>
             </div>
             <div class="form-field">
-              <label class="dim">Jellyfin Username</label>
-              <input id="login-user" class="input" placeholder="e.g. maya"
+              <label class="dim" for="login-user">Jellyfin Username</label>
+              <input id="login-user" class="input" placeholder="e.g. maya" autocomplete="username"
                 onkeydown="if(event.key==='Enter') doLogin()" autofocus />
             </div>
             <div class="form-field">
-              <label class="dim">Password</label>
-              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password"
+              <label class="dim" for="login-pass">Password</label>
+              <input id="login-pass" class="input" type="password" placeholder="Jellyfin password" autocomplete="current-password"
                 onkeydown="if(event.key==='Enter') doLogin()" />
             </div>
             <button class="btn suggested-action" style="width:100%; padding:10px 16px;" onclick="doLogin()">Sign in with Jellyfin</button>
@@ -648,7 +661,7 @@
               ${d.seeders != null ? `<span class="dim">${d.seeders} seeders</span>` : ''}
             </div>
           </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
+          <div class="progress-track" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="progress-fill" style="width:${pct}%;"></div></div>
         </div>
       `;
     }
@@ -771,7 +784,7 @@
       return `
         <div class="card">
           <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-            <input id="discover-search" class="input" style="flex:1; min-width:240px;"
+            <input id="discover-search" class="input" style="flex:1; min-width:240px;" aria-label="Search catalog"
               placeholder="Search TV shows, anime, and movies to request..."
               value="${escHtml(state.searchQuery)}"
               oninput="onSearchInput(this.value)"
@@ -784,6 +797,24 @@
         </div>
         <div class="discover-grid">${cards}</div>
       `;
+    }
+
+    // Tablist arrow navigation with automatic activation (ARR-48).
+    function portalTabKeys(e) {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+      const order = ['requests', 'discover', 'shared'];
+      const idx = order.indexOf(state.portalTab);
+      let next = null;
+      if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length];
+      else if (e.key === 'ArrowLeft') next = order[(idx - 1 + order.length) % order.length];
+      else if (e.key === 'Home') next = order[0];
+      else if (e.key === 'End') next = order[order.length - 1];
+      if (!next) return;
+      e.preventDefault();
+      state.portalTab = next;
+      render();
+      const tabEl = document.getElementById('portal-tab-' + next);
+      if (tabEl) tabEl.focus();
     }
 
     function renderPortal() {
@@ -804,10 +835,10 @@
                   <div class="dim mono" style="margin-top:-2px;">Jellyfin Media Portal</div>
                 </div>
               </div>
-              <nav class="portal-nav">
-                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" onclick="state.portalTab='requests'; render();">My Requests</button>
-                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
-                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" onclick="state.portalTab='shared'; render();">Household Feed</button>
+              <nav class="portal-nav" role="tablist" aria-label="Portal views" onkeydown="portalTabKeys(event)">
+                <button class="portal-tab ${state.portalTab === 'requests' ? 'active' : ''}" id="portal-tab-requests" role="tab" aria-selected="${state.portalTab === 'requests'}" aria-controls="portal-main" tabindex="${state.portalTab === 'requests' ? '0' : '-1'}" onclick="state.portalTab='requests'; render();">My Requests</button>
+                <button class="portal-tab ${state.portalTab === 'discover' ? 'active' : ''}" id="portal-tab-discover" role="tab" aria-selected="${state.portalTab === 'discover'}" aria-controls="portal-main" tabindex="${state.portalTab === 'discover' ? '0' : '-1'}" onclick="state.portalTab='discover'; render();">Discover &amp; Request</button>
+                <button class="portal-tab ${state.portalTab === 'shared' ? 'active' : ''}" id="portal-tab-shared" role="tab" aria-selected="${state.portalTab === 'shared'}" aria-controls="portal-main" tabindex="${state.portalTab === 'shared' ? '0' : '-1'}" onclick="state.portalTab='shared'; render();">Household Feed</button>
               </nav>
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap;">
@@ -818,7 +849,7 @@
             </div>
           </div>
         </header>
-        <main class="portal-main">
+        <main class="portal-main" id="portal-main" role="tabpanel" aria-labelledby="portal-tab-${state.portalTab}">
           ${state.lastError ? `<div class="pill-badge pill-err" style="width:100%; padding:8px 12px;">${escHtml(state.lastError)}</div>` : ''}
           ${state.actionError ? `
             <div class="pill-badge pill-err" style="width:100%; padding:8px 12px; justify-content:space-between; white-space:normal;">
@@ -969,24 +1000,24 @@
       if (!t) return;
       const seasonPicker = t.kind === 'series' ? `
         <div class="form-field">
-          <label class="dim">What to request</label>
-          <select class="input compact" onchange="state.requestScopeMode=this.value; renderRequestModalBody();">
+          <label class="dim" for="req-scope">What to request</label>
+          <select id="req-scope" class="input compact" onchange="state.requestScopeMode=this.value; renderRequestModalBody();">
             <option value="all" ${state.requestScopeMode === 'all' ? 'selected' : ''}>All seasons</option>
             <option value="season" ${state.requestScopeMode === 'season' ? 'selected' : ''}>One specific season</option>
           </select>
         </div>
         ${state.requestScopeMode === 'season' ? `
           <div class="form-field">
-            <label class="dim">Season number</label>
-            <input class="input compact" type="number" min="1" value="${state.requestSeason}"
+            <label class="dim" for="req-season">Season number</label>
+            <input id="req-season" class="input compact" type="number" min="1" value="${state.requestSeason}"
               oninput="state.requestSeason=parseInt(this.value,10)||1" />
           </div>` : ''}
       ` : '';
       document.getElementById('req-modal-body').innerHTML = `
         ${seasonPicker}
         <div class="form-field">
-          <label class="dim">Optional note for the admin</label>
-          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." />
+          <label class="dim" for="req-note">Optional note for the admin</label>
+          <input id="req-note" class="input compact" placeholder="e.g. 1080p preferred, dual audio..." autocomplete="off" />
         </div>
         <div class="dim">
           Once approved, breadarr grabs the best-scoring release automatically. This page shows approval state, live download speed, and the quality that was grabbed.

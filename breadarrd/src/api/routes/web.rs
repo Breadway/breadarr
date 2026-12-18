@@ -106,6 +106,43 @@ mod tests {
     }
 
     #[test]
+    fn web_ui_accessibility_basics() {
+        // ARR-48: visible keyboard focus, switch and tab semantics,
+        // keyboard reachable rows, labelled controls, and live regions
+        // in both pages.
+        for html in [ADMIN_HTML, PORTAL_HTML] {
+            for needle in [
+                ":focus-visible",
+                "role=\"dialog\"",
+                "aria-live=\"polite\"",
+                "role=\"tablist\"",
+                "role=\"tabpanel\"",
+                "aria-label=",
+            ] {
+                assert!(html.contains(needle), "web UI is missing: {needle}");
+            }
+        }
+        for needle in [
+            "role=\"switch\"",
+            "aria-checked=",
+            "tabindex=\"0\"",
+            "data-open-detail",
+            "data-open-profile",
+            "for=\"auth-token-input\"",
+            "nav-tab-",
+            "portalTabKeys",
+        ] {
+            assert!(
+                ADMIN_HTML.contains(needle) || PORTAL_HTML.contains(needle),
+                "web UI is missing accessibility support: {needle}"
+            );
+        }
+        assert!(PORTAL_HTML.contains("for=\"login-user\""));
+        assert!(PORTAL_HTML.contains("for=\"login-pass\""));
+        assert!(PORTAL_HTML.contains("portal-tab-"));
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_HTML.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_HTML.contains("<title>breadarr requests</title>"));

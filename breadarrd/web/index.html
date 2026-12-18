@@ -285,6 +285,19 @@
     }
     .action-error-row { margin-top: 6px; align-self: flex-start; white-space: normal; }
 
+    /* Visible keyboard focus (ARR-48): buttons, links, chips, switches,
+       and clickable rows get a consistent accent ring. */
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .list-row.clickable:focus-visible { outline-offset: -2px; }
+    button.pill-badge { border: none; cursor: pointer; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px;
+      padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
     @media (max-width: 900px) {
       .mobile-only { display: inline-flex; }
       .app-shell {
@@ -388,70 +401,70 @@
           <div class="brand-sub mono" id="brand-addr"></div>
         </div>
       </div>
-      <div>
-        <div class="nav-section-header">Collection</div>
+      <div role="tablist" aria-label="Admin views">
+        <div class="nav-section-header" aria-hidden="true">Collection</div>
         <div class="nav-list">
-          <button class="nav-item active" data-tab="library" onclick="switchTab('library')">
+          <button class="nav-item active" id="nav-tab-library" role="tab" aria-selected="true" aria-controls="main-content" tabindex="0" data-tab="library" onclick="switchTab('library')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
               <span>Library</span>
             </span>
             <span class="nav-badge" id="badge-missing">0</span>
           </button>
-          <button class="nav-item" data-tab="add" onclick="switchTab('add')">
+          <button class="nav-item" id="nav-tab-add" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="add" onclick="switchTab('add')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35M11 8v6M8 11h6"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35M11 8v6M8 11h6"/></svg>
               <span>Add Media</span>
             </span>
           </button>
-          <button class="nav-item" data-tab="requests" onclick="switchTab('requests')">
+          <button class="nav-item" id="nav-tab-requests" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="requests" onclick="switchTab('requests')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
               <span>User Requests</span>
             </span>
             <span class="nav-badge warn" id="badge-requests">0</span>
           </button>
-          <button class="nav-item" data-tab="calendar" onclick="switchTab('calendar')">
+          <button class="nav-item" id="nav-tab-calendar" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="calendar" onclick="switchTab('calendar')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
               <span>Calendar</span>
             </span>
           </button>
         </div>
-        <div class="nav-section-header" style="margin-top: var(--space-md);">Pipeline</div>
+        <div class="nav-section-header" style="margin-top: var(--space-md);" aria-hidden="true">Pipeline</div>
         <div class="nav-list">
-          <button class="nav-item" data-tab="review" onclick="switchTab('review')">
+          <button class="nav-item" id="nav-tab-review" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="review" onclick="switchTab('review')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               <span>Review Queue</span>
             </span>
             <span class="nav-badge warn" id="badge-review">0</span>
           </button>
-          <button class="nav-item" data-tab="stuck" onclick="switchTab('stuck')">
+          <button class="nav-item" id="nav-tab-stuck" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="stuck" onclick="switchTab('stuck')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
               <span>Stuck</span>
             </span>
             <span class="nav-badge warn" id="badge-stuck">0</span>
           </button>
-          <button class="nav-item" data-tab="history" onclick="switchTab('history')">
+          <button class="nav-item" id="nav-tab-history" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="history" onclick="switchTab('history')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>
               <span>Grab History</span>
             </span>
           </button>
         </div>
-        <div class="nav-section-header" style="margin-top: var(--space-md);">System</div>
+        <div class="nav-section-header" style="margin-top: var(--space-md);" aria-hidden="true">System</div>
         <div class="nav-list">
-          <button class="nav-item" data-tab="health" onclick="switchTab('health')">
+          <button class="nav-item" id="nav-tab-health" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="health" onclick="switchTab('health')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
               <span>Health &amp; Probes</span>
             </span>
           </button>
-          <button class="nav-item" data-tab="profiles" onclick="switchTab('profiles')">
+          <button class="nav-item" id="nav-tab-profiles" role="tab" aria-selected="false" aria-controls="main-content" tabindex="-1" data-tab="profiles" onclick="switchTab('profiles')">
             <span class="nav-item-left">
-              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <svg class="nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
               <span>Quality Profiles</span>
             </span>
           </button>
@@ -464,10 +477,10 @@
             <span class="dim mono" id="theme-name-label">bread</span>
           </div>
           <div class="theme-swatches" title="Preview wallpaper-derived accents on the fixed BOS dark base">
-            <button class="theme-swatch active" data-palette="bread" style="background:#eab672;" title="bread"></button>
-            <button class="theme-swatch" data-palette="tokyo" style="background:#7aa2f7;" title="tokyo"></button>
-            <button class="theme-swatch" data-palette="teal" style="background:#2fa3a8;" title="bos-teal"></button>
-            <button class="theme-swatch" data-palette="sage" style="background:#8ec07c;" title="sage"></button>
+            <button class="theme-swatch active" data-palette="bread" style="background:#eab672;" title="bread" aria-label="bread accent" aria-pressed="true"></button>
+            <button class="theme-swatch" data-palette="tokyo" style="background:#7aa2f7;" title="tokyo" aria-label="tokyo accent" aria-pressed="false"></button>
+            <button class="theme-swatch" data-palette="teal" style="background:#2fa3a8;" title="bos-teal" aria-label="bos-teal accent" aria-pressed="false"></button>
+            <button class="theme-swatch" data-palette="sage" style="background:#8ec07c;" title="sage" aria-label="sage accent" aria-pressed="false"></button>
           </div>
         </div>
         <button class="btn secondary" onclick="openAuthModal()" style="width:100%; justify-content:space-between;">
@@ -481,7 +494,7 @@
       <div class="topbar-left">
         <h1 class="page-title" id="topbar-title">Library</h1>
         <span class="pill-badge pill-muted" id="daemon-pill" title="GET /health">daemon: ?</span>
-        <span class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" style="cursor:pointer;" onclick="switchTab('health')">cycles: ?</span>
+        <button type="button" class="pill-badge pill-muted mono" id="cycle-pill" title="GET /health/detail" onclick="switchTab('health')">cycles: ?</button>
         <span class="pill-badge pill-muted mono" id="updated-pill" title="When the visible data was last loaded">updated: never</span>
       </div>
       <div class="topbar-right">
@@ -494,11 +507,11 @@
       </div>
     </header>
 
-    <main class="main" id="main-content"></main>
+    <main class="main" id="main-content" role="tabpanel" aria-labelledby="nav-tab-library"></main>
 
     <footer class="statusbar">
       <div>
-        <span class="status-feedback" id="status-msg"></span>
+        <span class="status-feedback" id="status-msg" role="status" aria-live="polite"></span>
         <span id="status-hints">1-9: switch view &middot; /: filter &middot; Esc: back &middot; ?: help</span>
       </div>
       <div class="mono" style="font-size:11px;" id="footer-info">breadarrd</div>
@@ -506,7 +519,7 @@
   </div>
 
   <div class="modal-backdrop" id="candidates-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="candidates-title">
       <div class="modal-header">
         <div>
           <div style="font-weight:700; font-size:16px;" id="candidates-title">Manual Release Picker</div>
@@ -525,9 +538,9 @@
   </div>
 
   <div class="modal-backdrop" id="help-modal">
-    <div class="modal sm">
+    <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-header">
-        <div style="font-weight:700; font-size:16px;">Keyboard Shortcuts</div>
+        <div style="font-weight:700; font-size:16px;" id="help-title">Keyboard Shortcuts</div>
         <button class="btn secondary" onclick="closeHelpModal()">Esc</button>
       </div>
       <div class="modal-body">
@@ -548,9 +561,9 @@
   </div>
 
   <div class="modal-backdrop" id="auth-modal">
-    <div class="modal sm">
+    <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div class="modal-header">
-        <div style="font-weight:700; font-size:16px;">Daemon API Token</div>
+        <div style="font-weight:700; font-size:16px;" id="auth-title">Daemon API Token</div>
         <button class="btn secondary" onclick="closeAuthModal()">Esc</button>
       </div>
       <div class="modal-body">
@@ -561,8 +574,8 @@
           browser's session storage (per tab, cleared when the tab closes).
         </div>
         <div style="display:flex; flex-direction:column; gap:var(--space-xs);">
-          <label class="dim">API Token</label>
-          <input id="auth-token-input" class="input mono" type="password" placeholder="breadarr API token" />
+          <label class="dim" for="auth-token-input">API Token</label>
+          <input id="auth-token-input" class="input mono" type="password" placeholder="breadarr API token" autocomplete="off" />
         </div>
         <div style="display:flex; justify-content:flex-end; gap:var(--space-sm);">
           <button class="btn" onclick="clearToken()">Clear</button>
@@ -599,7 +612,10 @@
       const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
       document.documentElement.style.setProperty('--accent', p.accent);
       document.documentElement.style.setProperty('--on-accent', onAcc);
-      document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.palette === currentPalette));
+      document.querySelectorAll('.theme-swatch').forEach(b => {
+        b.classList.toggle('active', b.dataset.palette === currentPalette);
+        b.setAttribute('aria-pressed', String(b.dataset.palette === currentPalette));
+      });
       document.getElementById('theme-name-label').textContent = p.label;
     }
     applyPalette(currentPalette);
@@ -911,7 +927,14 @@
       state.confirmDeleteFile = null;
       state.profileDetail = null;
       state.profileWeightsDirty = false;
-      document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.nav-item').forEach(b => {
+        const selected = b.dataset.tab === tab;
+        b.classList.toggle('active', selected);
+        b.setAttribute('aria-selected', String(selected));
+        b.tabIndex = selected ? 0 : -1;
+      });
+      const panel = document.getElementById('main-content');
+      if (panel) panel.setAttribute('aria-labelledby', 'nav-tab-' + tab);
       const activeNav = document.querySelector('.nav-item.active');
       if (activeNav) activeNav.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       document.getElementById('topbar-title').textContent = TAB_TITLES[tab] || tab;
@@ -1059,17 +1082,24 @@
     }
 
     function updateBadges() {
+      const navLabel = (tab, label) => {
+        const el = document.querySelector('.nav-item[data-tab="' + tab + '"]');
+        if (el) el.setAttribute('aria-label', label);
+      };
       const missing = state.library.reduce((a, m) => a + (m.missing_count || 0), 0);
       document.getElementById('badge-missing').textContent = missing;
+      navLabel('library', 'Library, ' + missing + ' missing episodes');
 
       const pending = state.requests.filter(r => r.status === 'pending').length;
       const reqBadge = document.getElementById('badge-requests');
       reqBadge.textContent = pending;
       reqBadge.style.display = pending ? 'inline-flex' : 'none';
+      navLabel('requests', 'User Requests, ' + pending + ' pending approval');
 
       const reviewBadge = document.getElementById('badge-review');
       reviewBadge.textContent = state.review.length;
       reviewBadge.style.display = state.review.length ? 'inline-flex' : 'none';
+      navLabel('review', 'Review Queue, ' + state.review.length + ' waiting');
 
       const stuckN = state.stuck
         ? (state.stuck.stalled_grabs || []).length + (state.stuck.maxed_out_search_targets || []).length
@@ -1077,6 +1107,7 @@
       const stuckBadge = document.getElementById('badge-stuck');
       stuckBadge.textContent = stuckN;
       stuckBadge.style.display = stuckN ? 'inline-flex' : 'none';
+      navLabel('stuck', 'Stuck, ' + stuckN + ' issues');
     }
 
     function render() {
@@ -1129,7 +1160,7 @@
           ? `<span class="pill-badge ${m.monitored ? (m.episode_count && m.missing_count / m.episode_count > 0.25 ? 'pill-err' : 'pill-warn') : 'pill-muted'}">${m.missing_count} missing</span>`
           : '<span class="pill-badge pill-ok">Complete</span>';
         return `
-          <div class="list-row clickable" onclick="openDetail(${m.id})">
+          <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${m.id}" aria-label="Open ${escHtml(m.title)} details" onclick="openDetail(${m.id})">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
               <span class="pill-badge ${m.kind === 'movie' ? 'pill-movie' : 'pill-tv'}">${m.kind === 'movie' ? 'Movie' : 'TV'}</span>
               <div style="min-width:0;">
@@ -1140,7 +1171,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-md); flex-shrink:0;" onclick="event.stopPropagation()">
               ${miss}
-              <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+              <button class="switch ${m.monitored ? 'checked' : ''}" title="Toggle monitored" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
             </div>
           </div>`;
       }).join('') || '<div class="list-row"><span class="dim">No library items match the filter.</span></div>';
@@ -1152,9 +1183,9 @@
               ${filters.map(([k, l]) => `<button class="chip ${state.libraryFilter === k ? 'active' : ''}" onclick="state.libraryFilter='${k}'; render();">${l}</button>`).join('')}
             </div>
             <div class="toolbar-group">
-              <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" value="${escHtml(state.libraryQuery)}"
+              <input id="lib-filter-input" class="input" style="width:230px;" placeholder="Filter title... (/)" aria-label="Filter library by title" value="${escHtml(state.libraryQuery)}"
                 oninput="state.libraryQuery=this.value; render(); focusInput('lib-filter-input');" />
-              <select class="input" style="cursor:pointer;" onchange="state.librarySort=this.value; render();">
+              <select class="input" style="cursor:pointer;" aria-label="Sort library" onchange="state.librarySort=this.value; render();">
                 <option value="title" ${state.librarySort === 'title' ? 'selected' : ''}>Sort: Title</option>
                 <option value="missing" ${state.librarySort === 'missing' ? 'selected' : ''}>Sort: Missing Desc</option>
                 <option value="kind" ${state.librarySort === 'kind' ? 'selected' : ''}>Sort: Kind</option>
@@ -1250,7 +1281,7 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-sm);">
                   <span class="dim">Season Monitored</span>
-                  <button class="switch ${allMon ? 'checked' : ''}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
+                  <button class="switch ${allMon ? 'checked' : ''}" role="switch" aria-checked="${allMon}" aria-label="Season ${sNum} monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-season-' + m.id + '-' + sNum)} onclick="toggleSeasonMonitor(${m.id}, ${sNum}, ${!allMon})"></button>
                 </div>
               </div>
               ${eps.map(ep => {
@@ -1276,7 +1307,7 @@
                       ${pill}
                       <button class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id})">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
                       ${del}
-                      <button class="switch ${ep.monitored ? 'checked' : ''}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"></button>
+                      <button class="switch ${ep.monitored ? 'checked' : ''}" role="switch" aria-checked="${ep.monitored}" aria-label="Monitored for S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"></button>
                     </div>
                   </div>`;
               }).join('')}
@@ -1311,7 +1342,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:var(--space-sm);">
                 <span class="dim">Monitored</span>
-                <button class="switch ${m.monitored ? 'checked' : ''}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
+                <button class="switch ${m.monitored ? 'checked' : ''}" role="switch" aria-checked="${m.monitored}" aria-label="Monitored for ${escHtml(m.title)}"${pendingAttrs('monitor-media-' + m.id)} onclick="toggleMediaMonitor(${m.id}, ${m.monitored})"></button>
               </div>
             </div>
           </div>
@@ -1529,7 +1560,7 @@
         <div class="view-stack">
           <div class="card">
             <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-              <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..."
+              <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..." aria-label="Search TVDB and TMDB catalogs"
                 value="${escHtml(state.addQuery)}" ${state.addLoading ? 'disabled' : ''}
                 oninput="state.addQuery=this.value; render(); focusInput('add-search-input');"
                 onkeydown="if(event.key==='Enter') runAddSearch()" />
@@ -1625,7 +1656,7 @@
               <span>${escHtml(d.state)} \u00b7 ${Math.round((d.progress || 0) * 100)}%${d.size_bytes ? ' \u00b7 ' + fmtBytes(d.downloaded_bytes) + ' / ' + fmtBytes(d.size_bytes) : ''}</span>
               <span><span style="color:var(--accent); font-weight:700;">${fmtSpeed(d.download_speed_bps)}</span> \u00b7 ETA ${fmtEta(d.eta_secs)}${d.seeders != null ? ' \u00b7 ' + d.seeders + ' seeders' : ''}</span>
             </div>
-            <div class="score-meter" style="width:100%;"><div class="score-meter-fill" style="width:${Math.round((d.progress || 0) * 100)}%;"></div></div>
+            <div class="score-meter" style="width:100%;" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((d.progress || 0) * 100)}"><div class="score-meter-fill" style="width:${Math.round((d.progress || 0) * 100)}%;"></div></div>
           </div>`
           : d && d.state === 'failed'
             ? `<span class="pill-badge pill-err" style="align-self:flex-start;">Search/grab failed; breadarr will retry</span>`
@@ -1647,7 +1678,7 @@
           <button class="btn destructive-action"${approveBusy || disapproveBusy ? ' disabled' : ''} onclick="state.disapproveTargetId=${r.id}; render();">Disapprove</button>` : '';
         const disapproveEditor = state.disapproveTargetId === r.id ? `
           <div style="margin-top:10px; display:flex; gap:var(--space-sm); flex-wrap:wrap; align-items:center;">
-            <input id="disapprove-reason-input" class="input" style="flex:1; min-width:220px;" placeholder="Optional reason shown to @${escHtml(r.username)}..."
+            <input id="disapprove-reason-input" class="input" style="flex:1; min-width:220px;" placeholder="Optional reason shown to @${escHtml(r.username)}..." aria-label="Disapprove reason for @${escHtml(r.username)}"
               value="${escHtml(state.disapproveReasonDraft || '')}"
               oninput="state.disapproveReasonDraft=this.value" onkeydown="if(event.key==='Enter') confirmDisapprove(${r.id})" />
             <button class="btn destructive-action secondary"${pendingAttrs('disapprove-request-' + r.id)} onclick="confirmDisapprove(${r.id})">${busyLabel('disapprove-request-' + r.id, 'Disapproving...', 'Confirm Disapprove')}</button>
@@ -1760,7 +1791,7 @@
         else pill = '<span class="pill-badge pill-err">Aired, missing</span>';
         const isToday = c.air_date === today;
         return `
-          <div class="list-row clickable" style="${isToday ? 'background:var(--accent-soft);' : ''}" onclick="openDetail(${c.media_item_id})">
+          <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${c.media_item_id}" aria-label="Open ${escHtml(c.media_title)} details" style="${isToday ? 'background:var(--accent-soft);' : ''}" onclick="openDetail(${c.media_item_id})">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
               <span class="mono" style="min-width:96px; font-weight:${isToday ? 700 : 400};">${escHtml(c.air_date)}</span>
               ${isToday ? '<span class="pill-badge pill-accent">Today</span>' : ''}
@@ -1826,14 +1857,14 @@
       if (viewIsLoading('stuck')) return skeletonRows(4, 'Loading stuck diagnostics...');
       const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
       const stalled = (s.stalled_grabs || []).map(g => `
-        <div class="list-row clickable" onclick="openDetail(${g.media_item_id})">
+        <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${g.media_item_id}" aria-label="Open ${escHtml(g.media_title)} details" onclick="openDetail(${g.media_item_id})">
           <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
             <span class="pill-badge pill-warn">${escHtml(g.grabbed_at)}</span><span class="dim">Open \u2192</span>
           </div>
         </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
       const maxed = (s.maxed_out_search_targets || []).map(t => `
-        <div class="list-row clickable" onclick="openDetail(${t.media_item_id})">
+        <div class="list-row clickable" tabindex="0" role="button" data-open-detail="${t.media_item_id}" aria-label="Open ${escHtml(t.media_title)} details" onclick="openDetail(${t.media_item_id})">
           <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm);">
             <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><span class="dim">Pick Release \u2192</span>
@@ -2000,7 +2031,7 @@
           <div class="boxed-list">
             <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Quality Profiles</span><span class="dim">click to edit scoring weights</span></div>
             ${state.profiles.map(p => `
-              <div class="list-row clickable" onclick="openProfile(${p.id})">
+              <div class="list-row clickable" tabindex="0" role="button" data-open-profile="${p.id}" aria-label="Edit ${escHtml(p.name)} quality profile" onclick="openProfile(${p.id})">
                 <div><span style="font-weight:700;">${escHtml(p.name)}</span> <span class="dim">(${escHtml(p.kind)})</span></div>
                 <span class="dim">Edit weights \u2192</span>
               </div>`).join('') || '<div class="list-row"><span class="dim">No profiles.</span></div>'}
@@ -2023,9 +2054,9 @@
               <div class="dim">${hint}</div>
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-md);">
-              <input type="range" min="0" max="6" step="0.25" value="${value}" ${disabled ? 'disabled' : ''}
+              <input type="range" min="0" max="6" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
                 oninput="state.profileDetail.weights['${key}']=parseFloat(this.value); state.profileWeightsDirty=true; this.nextElementSibling.value=this.value;" style="accent-color:var(--accent); width:180px;" />
-              <input type="number" min="0" max="20" step="0.25" value="${value}" ${disabled ? 'disabled' : ''}
+              <input type="number" min="0" max="20" step="0.25" value="${value}" aria-label="${label} weight for ${escHtml(p.name)}" ${disabled ? 'disabled' : ''}
                 class="input mono" style="width:84px; text-align:right; padding:4px 8px;"
                 onchange="state.profileDetail.weights['${key}']=parseFloat(this.value)||0; state.profileWeightsDirty=true; this.previousElementSibling.value=this.value;" />
             </div>
@@ -2102,6 +2133,35 @@
           }
           return;
         }
+      }
+      // Tablist arrow navigation with automatic activation (ARR-48).
+      const focused = document.activeElement;
+      if (focused && focused.classList && focused.classList.contains('nav-item') &&
+          ['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+        const items = Array.from(document.querySelectorAll('.nav-item'));
+        const idx = items.indexOf(focused);
+        let next = null;
+        if (e.key === 'ArrowRight') next = items[(idx + 1) % items.length];
+        else if (e.key === 'ArrowLeft') next = items[(idx - 1 + items.length) % items.length];
+        else if (e.key === 'Home') next = items[0];
+        else if (e.key === 'End') next = items[items.length - 1];
+        if (next) {
+          e.preventDefault();
+          switchTab(next.dataset.tab);
+          const tabEl = document.getElementById('nav-tab-' + next.dataset.tab);
+          if (tabEl) tabEl.focus();
+        }
+        return;
+      }
+      // Keyboard activation for clickable rows (ARR-48). The row itself
+      // must hold focus: events from controls inside the row (the
+      // monitor switch) keep their own Enter and Space behavior.
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === focused && focused &&
+          focused.dataset && (focused.dataset.openDetail || focused.dataset.openProfile)) {
+        e.preventDefault();
+        if (focused.dataset.openDetail) openDetail(focused.dataset.openDetail);
+        else openProfile(focused.dataset.openProfile);
+        return;
       }
       if (inInput) return;
       const tabs = ['library', 'history', 'review', 'add', 'stuck', 'calendar', 'health', 'profiles', 'requests'];
