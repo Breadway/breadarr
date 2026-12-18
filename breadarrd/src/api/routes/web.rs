@@ -256,6 +256,22 @@ mod tests {
     }
 
     #[test]
+    fn profile_back_button_closes_detail_through_close_profile() {
+        // ARR-51 follow-up: the detail Back button must go through
+        // closeProfile so profileDetailId is cleared with the dirty
+        // flag and the hash moves to the list route. An inline handler
+        // that only clears profileDetail lets refresh and poll
+        // rehydrate the detail from profileDetailId.
+        assert!(ADMIN_TEMPLATE.contains("onclick=\"closeProfile()\""));
+        assert!(!ADMIN_TEMPLATE.contains(
+            "onclick=\"state.profileDetail=null; state.profileWeightsDirty=false; render();\""
+        ));
+        assert!(ADMIN_TEMPLATE.contains(
+            "function closeProfile() {\n      state.profileDetail = null;\n      state.profileDetailId = null;\n      state.profileWeightsDirty = false;"
+        ));
+    }
+
+    #[test]
     fn pages_stay_self_contained() {
         assert!(ADMIN_TEMPLATE.contains("<title>breadarr admin</title>"));
         assert!(PORTAL_TEMPLATE.contains("<title>breadarr requests</title>"));

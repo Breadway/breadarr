@@ -2186,7 +2186,7 @@
       return `
         <div class="view-stack">
           <div class="toolbar">
-            <button class="btn" onclick="state.profileDetail=null; state.profileWeightsDirty=false; render();">\u2190 Back to Profiles</button>
+            <button class="btn" onclick="closeProfile()">\u2190 Back to Profiles</button>
             <div class="toolbar-group">
               <button class="btn"${pendingAttrs('save-weights')} onclick="resetWeights()">Reset Defaults</button>
               <button class="btn suggested-action"${pendingAttrs('save-weights')} onclick="saveWeights()">${busyLabel('save-weights', 'Saving...', 'Save Weights')}</button>
