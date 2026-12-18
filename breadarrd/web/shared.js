@@ -32,7 +32,10 @@ function applyPalette(key) {
   document.documentElement.style.setProperty('--on-accent', onAcc);
   /* Static swatches (admin sidebar) toggle in place; rendered
      swatches (portal) pick the active class up on the next render. */
-  document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.palette === currentPalette));
+  document.querySelectorAll('.theme-swatch').forEach(b => {
+    b.classList.toggle('active', b.dataset.palette === currentPalette);
+    b.setAttribute('aria-pressed', String(b.dataset.palette === currentPalette));
+  });
   const label = document.getElementById('theme-name-label');
   if (label) label.textContent = p.label;
   if (breadarrUiReady && typeof render === 'function') render();
