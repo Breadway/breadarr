@@ -965,10 +965,11 @@
       state.detailError = '';
       state.confirmDeleteShow = false;
       state.confirmDeleteFile = null;
+      /* Callers live on other tabs (calendar, stuck, health): route
+         through switchTab so the library tab actually becomes active
+         and its detail fetch runs. */
+      switchTab('library', true);
       document.getElementById('topbar-title').textContent = 'Library Detail';
-      render();
-      scrollMainTop();
-      refresh();
       if (!applyingRoute) writeHash(true);
     }
 
