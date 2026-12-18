@@ -23,6 +23,11 @@ returned for the chosen title. Approval carries that information into the
 library. Existing titles without saved artwork use fallbacks; starting the
 daemon and opening a library view do not trigger a metadata backfill.
 
+The manual release picker marks the highest-scoring accepted release as
+the recommended pick and explains that automatic searches may choose a
+different release. Gate-rejected releases stay hidden until requested and
+require an explicit override.
+
 Set `web.jellyfin_watch_url` to the browser-facing Jellyfin page to show a
 Watch action on ready requests. It opens Jellyfin rather than claiming to
 know the Jellyfin item ID. Breadarr never publishes its private Jellyfin
@@ -40,8 +45,13 @@ cargo build --locked -p breadarrd
 python breadarrd/tests/web-browser-smoke.py target/debug/breadarrd /tmp/arr-62-web
 ```
 
-The smoke uses a disposable SQLite library and a local Jellyfin login
-fixture. It substitutes catalog, seasons, artwork, and candidate lookups
-without contacting external providers. Other requests, including creating
-and approving a request, changing monitoring, rejecting a review entry,
-and saving a profile, go through the running daemon and its actual API.
+The smoke uses a disposable SQLite library and local fixture endpoints for
+Jellyfin sign in, the qBittorrent Web API, and TPB candidate search. The
+browser session supplies controlled catalog, season, and poster image
+responses. The title matcher reads the local model cache by default
+(`~/.cache/breadarr/models/all-MiniLM-L6-v2` or the
+`BREADARR_SMOKE_MODEL_DIR` override). Add Media, request creation and
+approval, candidate search and grab, gate refusal and confirmed override,
+review rejection and approval, monitoring, and profile saves run through
+the daemon's actual routes and background loop. These fixtures do not
+verify live providers, configured Jellyfin, or a real downloader.

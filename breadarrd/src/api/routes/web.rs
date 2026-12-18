@@ -426,8 +426,8 @@ mod tests {
     fn health_flagged_and_duplicate_rows_are_keyboard_reachable() {
         // ARR-48 follow-up: health flagged file rows and duplicate group
         // rows open episodes on click, so they carry the same focusable
-        // row semantics as library, calendar, and stuck rows and route
-        // through the data-open-episode keyboard handler.
+        // row semantics as library and calendar rows and route through
+        // the data-open-episode keyboard handler.
         assert!(ADMIN_TEMPLATE.contains(
             "data-open-episode=\"${f.media_item_id}\" data-open-episode-id=\"${f.episode_id == null ? '' : f.episode_id}\""
         ));
@@ -498,6 +498,42 @@ mod tests {
         assert!(ADMIN_TEMPLATE.contains("const anyCycleFail = cycles.some("));
         assert!(ADMIN_TEMPLATE.contains("A cycle failed"));
         assert!(ADMIN_TEMPLATE.contains("Status unknown"));
+    }
+
+    #[test]
+    fn history_downloading_filter_includes_grabbed_releases() {
+        assert!(ADMIN_TEMPLATE.contains("function historyMatchesFilter(release, filter)"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "if (filter === 'downloading') return release.status === 'grabbed' || release.status === 'downloading';"
+        ));
+        assert!(ADMIN_TEMPLATE.contains("return status === 'grabbed' ? 'Downloading' : status;"));
+        assert!(ADMIN_TEMPLATE.contains("data-history-filter=\"${key}\""));
+    }
+
+    #[test]
+    fn stuck_picker_rows_have_separate_actions_and_focus_return() {
+        assert!(!ADMIN_TEMPLATE.contains("class=\"card list-row clickable stuck-item\""));
+        assert!(ADMIN_TEMPLATE.contains("<article class=\"card list-row stuck-item\">"));
+        assert!(ADMIN_TEMPLATE.contains("stuck-pick-stalled-"));
+        assert!(ADMIN_TEMPLATE.contains("stuck-pick-maxed-"));
+        assert!(ADMIN_TEMPLATE.contains("aria-label=\"Pick a release for "));
+        assert!(ADMIN_TEMPLATE.contains("aria-label=\"Open details for "));
+        assert!(ADMIN_TEMPLATE.contains("state.candidatesReturnFocusId = openerId"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "return target && !target.disabled ? target : document.querySelector('.nav-item.active');"
+        ));
+        assert!(ADMIN_TEMPLATE.contains("openEpisodePicker(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id}, this.id)"));
+        assert!(SHARED_JS.contains("target = typeof fallbackFocus === 'function' ? fallbackFocus() : fallbackFocus;"));
+    }
+
+    #[test]
+    fn candidate_picker_explains_recommendation_without_auto_claim() {
+        assert!(ADMIN_TEMPLATE.contains("const recommendedIdx = accepted.length ? accepted[0][0] : null;"));
+        assert!(ADMIN_TEMPLATE.contains("candidate-recommended\">Recommended pick</span>"));
+        assert!(ADMIN_TEMPLATE.contains(
+            "Highest score among accepted releases. Automatic searches may choose a different release."
+        ));
+        assert!(!ADMIN_TEMPLATE.contains("Auto-grab choice"));
     }
 
     #[test]

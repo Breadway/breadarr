@@ -152,7 +152,11 @@ function closeDialog(dialog, background, fallbackFocus) {
   background.inert = false;
   const opener = dialogOpeners.get(dialog);
   dialogOpeners.delete(dialog);
-  (opener?.isConnected && !opener.disabled && !opener.closest('[hidden]') ? opener : fallbackFocus)?.focus();
+  let target = opener;
+  if (!opener?.isConnected || opener.disabled || opener.closest('[hidden]')) {
+    target = typeof fallbackFocus === 'function' ? fallbackFocus() : fallbackFocus;
+  }
+  if (target && !target.disabled && !target.closest('[hidden]')) target.focus();
   return true;
 }
 

@@ -196,6 +196,8 @@
     .review-item, .stuck-item, .history-item, .candidate-item, .admin-request-item { margin-bottom: 8px; }
     .review-item:last-child, .stuck-item:last-child, .history-item:last-child, .candidate-item:last-child, .admin-request-item:last-child { margin-bottom: 0; }
     .candidate-item > div:last-child { flex-wrap: wrap; }
+    .candidate-item.recommended { border-color: var(--accent); background-color: var(--surface-elevated); }
+    .candidate-reason { margin-top: 6px; }
     .cycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr)); gap: 10px; }
     .cycle-card { display: grid; gap: 6px; padding: 12px; }
     .cycle-card .pill-badge { justify-self: start; }
@@ -432,7 +434,7 @@
       <div class="modal-header">
         <div>
           <div style="font-weight:700; font-size:16px;" id="candidates-title">Manual Release Picker</div>
-          <div class="dim" id="candidates-subtitle">Ranked by your quality profile. Releases outside its rules need an explicit override.</div>
+          <div class="dim" id="candidates-subtitle">Ranked by your quality profile. The recommended pick has the highest score among accepted releases. Automatic searches may choose a different release.</div>
         </div>
         <div style="display:flex; align-items:center; gap:var(--space-sm);">
           <label class="chip" style="user-select:none;">
@@ -625,6 +627,7 @@
       candidates: [],
       candidatesTarget: null,
       candidatesEpisodeId: null,
+      candidatesReturnFocusId: null,
       confirmDeleteShow: false,
       confirmDeleteFile: null,
       busy: false,
@@ -723,9 +726,9 @@
       openDialog(document.getElementById(id), background,
         id === 'auth-modal' ? '#auth-token-input' : null);
     }
-    function closeModalEl(id) {
+    function closeModalEl(id, fallbackFocus) {
       closeDialog(document.getElementById(id), document.querySelector('.app-shell'),
-        document.querySelector(id === 'auth-modal' ? '#refresh-btn' : '.nav-item.active'));
+        fallbackFocus || document.querySelector(id === 'auth-modal' ? '#refresh-btn' : '.nav-item.active'));
     }
 
     function openAuthModal() {
@@ -1330,7 +1333,7 @@
                 </div>
               </div>
               <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
-                <button class="btn suggested-action"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, null)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
+                <button id="pick-release-${m.id}-movie" class="btn suggested-action"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, null, null, this.id)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
                 ${m.movie_has_file !== false ? delFile : ''}
               </div>
             </div>
@@ -1398,7 +1401,7 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
                       ${pill}
-                      <button class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id})">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
+                      <button id="pick-release-${m.id}-${ep.id}" class="btn secondary"${pendingAttrs('open-candidates')} onclick="openCandidates(${m.id}, ${ep.id}, null, this.id)">${busyLabel('open-candidates', 'Fetching...', 'Pick Release')}</button>
                       ${del}
                       <button class="switch ${ep.monitored ? 'checked' : ''}" role="switch" aria-checked="${ep.monitored}" aria-label="Monitored for S${String(ep.season_number).padStart(2, '0')}E${String(ep.episode_number).padStart(2, '0')}"${pendingAttrs('monitor-episode-' + ep.id)} onclick="toggleEpisodeMonitor(${ep.id}, ${ep.monitored})"><span class="switch-knob" aria-hidden="true"></span></button>
                     </div>
@@ -1553,12 +1556,12 @@
       }, 60);
     }
     /* Keep the stuck view visible underneath the direct release action. */
-    function openEpisodePicker(mediaId, episodeId) {
+    function openEpisodePicker(mediaId, episodeId, openerId) {
       mediaId = Number(mediaId);
       const title = [...(state.stuck?.stalled_grabs || []), ...(state.stuck?.maxed_out_search_targets || [])]
         .find(row => row.media_item_id === mediaId && (row.episode_id ?? null) === episodeId);
       const label = title ? title.media_title + (episodeId && title.season_number != null ? ' ' + episodeLabel(title) : '') : null;
-      openCandidates(mediaId, episodeId, label);
+      openCandidates(mediaId, episodeId, label, openerId);
     }
     /* Season jump bar: open the target season (completed seasons start
        collapsed) and scroll it into view. */
@@ -1587,9 +1590,10 @@
     // ---------------------------------------------------------------------
     // Candidates modal
     // ---------------------------------------------------------------------
-    async function openCandidates(mediaId, episodeId, labelHint) {
+    async function openCandidates(mediaId, episodeId, labelHint, openerId) {
       const target = { mediaId, episodeId };
       state.candidatesTarget = target;
+      state.candidatesReturnFocusId = openerId || (document.activeElement && document.activeElement.id) || null;
       state.candidates = [];
       document.getElementById('toggle-rejected').checked = false;
       document.getElementById('rejected-count').textContent = '';
@@ -1632,7 +1636,12 @@
       }
     }
     function closeCandidates() {
-      closeModalEl('candidates-modal');
+      const returnFocusId = state.candidatesReturnFocusId;
+      closeModalEl('candidates-modal', () => {
+        const target = returnFocusId ? document.getElementById(returnFocusId) : null;
+        return target && !target.disabled ? target : document.querySelector('.nav-item.active');
+      });
+      state.candidatesReturnFocusId = null;
       state.armedGrabOverride = null;
       state.candidates = [];
       state.candidatesTarget = null;
@@ -1645,7 +1654,10 @@
         .map((c, idx) => [idx, c])
         .filter(([, c]) => showRejected || !c.rejected_reason)
         .sort(([, a], [, b]) => Number(Boolean(a.rejected_reason)) - Number(Boolean(b.rejected_reason)) || (b.score || 0) - (a.score || 0));
+      const accepted = entries.filter(([, c]) => !c.rejected_reason);
+      const recommendedIdx = accepted.length ? accepted[0][0] : null;
       const rows = entries.map(([idx, c]) => {
+        const recommended = idx === recommendedIdx;
         const verdict = c.rejected_reason
           ? `<span class="pill-badge pill-err">REJECTED: ${escHtml(c.rejected_reason)}</span>`
           : `<span class="pill-badge ${c.score >= 8 ? 'pill-ok' : 'pill-warn'}">score ${Number(c.score || 0).toFixed(1)}</span>`;
@@ -1656,9 +1668,10 @@
             : `<button class="btn destructive-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab anyway')}</button>`)
           : `<button class="btn suggested-action secondary"${pendingAttrs(grabKey)} onclick="grabCandidate(${idx})">${busyLabel(grabKey, 'Grabbing...', 'Grab')}</button>`;
         return `
-          <div class="card list-row candidate-item">
+          <div class="card list-row candidate-item${recommended ? ' recommended' : ''}">
             <div style="min-width:0;">
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                ${recommended ? '<span class="pill-badge pill-warn candidate-recommended">Recommended pick</span>' : ''}
                 <span class="pill-badge pill-accent mono">${escHtml(c.source_name)}</span>
                 ${c.resolution ? `<span class="pill-badge pill-muted mono">${c.resolution}p</span>` : ''}
                 ${c.is_season_pack ? '<span class="pill-badge pill-tv">PACK</span>' : ''}
@@ -1666,6 +1679,7 @@
                 <span class="dim mono">${c.seeders == null ? '?' : c.seeders}S / ${c.leechers == null ? '?' : c.leechers}L \u00b7 ${fmtBytes(c.size_bytes)}</span>
               </div>
               <div class="mono" style="font-size:13px; word-break:break-all;">${escHtml(c.raw_title)}</div>
+              ${recommended ? '<div class="dim sm candidate-reason">Highest score among accepted releases. Automatic searches may choose a different release.</div>' : ''}
               ${actionErrorPill('grab-candidate-' + idx)}
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
@@ -2080,20 +2094,33 @@
     function renderStuck() {
       if (viewIsLoading('stuck')) return skeletonRows(4, 'Loading stuck diagnostics...');
       const s = state.stuck || { stalled_grabs: [], maxed_out_search_targets: [], review_queue_depth: 0 };
-      const stalled = (s.stalled_grabs || []).map(g => `
-        <div class="card list-row clickable stuck-item" tabindex="0" role="button" data-open-episode="${g.media_item_id}" data-open-episode-id="${g.episode_id == null ? '' : g.episode_id}" aria-label="Open ${escHtml(g.media_title)} details" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">
-          <div style="min-width:0;"><div style="font-weight:700;">${escHtml(g.media_title)}${g.episode_id && g.season_number != null ? ' <span class="mono dim">S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
-          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
-            <span class="pill-badge pill-warn">${escHtml(fmtRelativeDate(g.grabbed_at))}</span><button class="btn secondary suggested-action" onclick="event.stopPropagation(); openEpisodePicker(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">Pick release</button><button class="btn secondary" onclick="event.stopPropagation(); openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">Open item</button>
+      const stalled = (s.stalled_grabs || []).map(g => {
+        const title = escHtml(g.media_title);
+        const epSuffix = g.episode_id && g.season_number != null ? ' S' + String(g.season_number).padStart(2, '0') + 'E' + String(g.episode_number).padStart(2, '0') : '';
+        const openerId = 'stuck-pick-stalled-' + g.release_id;
+        return `
+        <article class="card list-row stuck-item">
+          <div style="min-width:0;"><div style="font-weight:700;">${title}${epSuffix ? ' <span class="mono dim">' + epSuffix.trim() + '</span>' : ''}</div><div class="mono dim">${escHtml(g.raw_title)}</div></div>
+          <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0; flex-wrap:wrap;">
+            <span class="pill-badge pill-warn">${escHtml(fmtRelativeDate(g.grabbed_at))}</span>
+            <button id="${openerId}" class="btn secondary suggested-action" aria-label="Pick a release for ${title}${escHtml(epSuffix)}" onclick="openEpisodePicker(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id}, this.id)">Pick release</button>
+            <button class="btn secondary" aria-label="Open details for ${title}${escHtml(epSuffix)}" onclick="openEpisode(${g.media_item_id}, ${g.episode_id == null ? 'null' : g.episode_id})">Open item</button>
           </div>
-        </div>`).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
-      const maxed = (s.maxed_out_search_targets || []).map(t => `
-        <div class="card list-row clickable stuck-item" tabindex="0" role="button" data-open-picker="${t.media_item_id}" data-open-episode-id="${t.episode_id == null ? '' : t.episode_id}" aria-label="Open release picker for ${escHtml(t.media_title)}" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id})">
-          <div><div style="font-weight:700;">${escHtml(t.media_title)}</div><div class="dim mono">${t.episode_id && t.season_number != null ? 'S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
+        </article>`;
+      }).join('') || '<div class="list-row"><span class="dim">No stalled grabs (&gt;48h).</span></div>';
+      const maxed = (s.maxed_out_search_targets || []).map(t => {
+        const title = escHtml(t.media_title);
+        const epSuffix = t.episode_id && t.season_number != null ? ' S' + String(t.season_number).padStart(2, '0') + 'E' + String(t.episode_number).padStart(2, '0') : '';
+        const openerId = 'stuck-pick-maxed-' + t.media_item_id + '-' + (t.episode_id == null ? 'movie' : t.episode_id);
+        return `
+        <article class="card list-row stuck-item">
+          <div><div style="font-weight:700;">${title}</div><div class="dim mono">${epSuffix ? epSuffix.trim() + ' \u00b7 ' : ''}Last searched: ${escHtml(t.last_searched_at || 'never')}</div></div>
           <div style="display:flex; align-items:center; gap:var(--space-sm);">
-            <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span><button class="btn secondary suggested-action" onclick="event.stopPropagation(); openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id})">Pick release</button>
+            <span class="pill-badge ${t.search_count > 6 ? 'pill-err' : 'pill-warn'}">${t.search_count} attempts</span>
+            <button id="${openerId}" class="btn secondary suggested-action" aria-label="Pick a release for ${title}${escHtml(epSuffix)}" onclick="openEpisodePicker(${t.media_item_id}, ${t.episode_id == null ? 'null' : t.episode_id}, this.id)">Pick release</button>
           </div>
-        </div>`).join('') || '<div class="list-row"><span class="dim">No targets at max search backoff.</span></div>';
+        </article>`;
+      }).join('') || '<div class="list-row"><span class="dim">No targets at max search backoff.</span></div>';
       return `
         <div class="view-stack">
           <div class="stats-grid">
@@ -2102,11 +2129,11 @@
             <div class="stat-card"><span class="stat-label">Pending Review Queue</span><span class="stat-value">${s.review_queue_depth || 0}</span></div>
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Click to jump to the episode</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Stalled Grabs (surfaced before the 72h auto-fail)</span><span class="dim">Use Pick release to compare releases, or Open item to view the episode</span></div>
             ${stalled}
           </div>
           <div class="boxed-list">
-            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Click to open the release picker for the episode</span></div>
+            <div class="list-row" style="background:var(--surface-elevated);"><span style="font-weight:700;">Search Targets at Max Backoff</span><span class="dim">Use Pick release to choose a release</span></div>
             ${maxed}
           </div>
         </div>`;
@@ -2115,14 +2142,22 @@
     // ---------------------------------------------------------------------
     // History
     // ---------------------------------------------------------------------
+    function historyMatchesFilter(release, filter) {
+      if (filter === 'all') return true;
+      if (filter === 'downloading') return release.status === 'grabbed' || release.status === 'downloading';
+      return release.status === filter;
+    }
+    function historyStatusLabel(status) {
+      return status === 'grabbed' ? 'Downloading' : status;
+    }
     function renderHistory() {
       if (viewIsLoading('history')) return skeletonRows(6, 'Loading grab history...');
-      const rows = state.releases.filter(r => state.historyFilter === 'all' || r.status === state.historyFilter).map(r => {
+      const rows = state.releases.filter(r => historyMatchesFilter(r, state.historyFilter)).map(r => {
         const cls = r.status === 'imported' || r.status === 'upgraded' ? 'pill-ok' : r.status === 'failed' ? 'pill-err' : 'pill-warn';
         return `
           <div class="card list-row history-item">
             <div style="display:flex; align-items:center; gap:var(--space-md); min-width:0;">
-              <span class="pill-badge ${cls}">${escHtml(r.status)}</span>
+              <span class="pill-badge ${cls}">${escHtml(historyStatusLabel(r.status))}</span>
               <div style="min-width:0;">
                 <div style="font-weight:700;">${escHtml(r.media_title)}</div>
                 <div class="mono dim" style="word-break:break-all;">${escHtml(r.raw_title)}</div>
@@ -2139,7 +2174,7 @@
           <div class="toolbar">
             <div><h2 class="view-heading">Grab history</h2><p class="view-description">Latest 200 releases</p></div>
             <div class="toolbar-group" aria-label="Filter grab history">
-              ${[['all', 'All'], ['imported','Imported'], ['upgraded','Upgraded'], ['downloading','Downloading'], ['failed','Failed']].map(([key, label]) => `<button class="chip ${state.historyFilter === key ? 'active' : ''}" aria-pressed="${state.historyFilter === key}" onclick="state.historyFilter='${key}'; render();">${label}</button>`).join('')}
+              ${[['all', 'All'], ['imported','Imported'], ['upgraded','Upgraded'], ['downloading','Downloading'], ['failed','Failed']].map(([key, label]) => `<button class="chip ${state.historyFilter === key ? 'active' : ''}" data-history-filter="${key}" aria-pressed="${state.historyFilter === key}" onclick="state.historyFilter='${key}'; render();">${label}</button>`).join('')}
             </div>
           </div>
           <div>${rows}</div>
