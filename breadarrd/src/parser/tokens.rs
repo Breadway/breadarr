@@ -100,6 +100,13 @@ static BATCH_WORD_RE: LazyLock<Regex> =
 // needs its own literal S..E..-..E?.. shape.
 static SXX_EPISODE_RANGE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bS(\d{1,2})E(\d{1,3})\s*-\s*E?(\d{1,3})\b").unwrap());
+// "E01 - 04" / "E01-E04" without a season prefix: real pack titles put the
+// range in brackets after a volume marker ("S05 Vol - 1 [ E01 - 04 ]"),
+// where neither range pattern above can see it (ARR-20). The leading
+// non-alphanumeric guard stops a match starting mid-word.
+static E_EPISODE_RANGE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[^A-Za-z0-9])E(\d{1,3})\s*[-~]\s*E?(\d{1,3})\b").unwrap()
+});
 // Bare numeric ranges: "(01-12)", "01-12", "01~12". Requires the second
 // number to be strictly larger than the first (a real episode range
 // always counts up) so this doesn't fire on, say, an unrelated dash
@@ -126,6 +133,13 @@ fn overlaps_a_date(s: &str, start: usize, end: usize) -> bool {
 
 pub(super) fn looks_like_episode_range(s: &str) -> bool {
     if BATCH_WORD_RE.is_match(s) || SXX_EPISODE_RANGE_RE.is_match(s) {
+        return true;
+    }
+    if E_EPISODE_RANGE_RE.captures_iter(s).any(|c| {
+        let a: u32 = c[1].parse().unwrap_or(0);
+        let b: u32 = c[2].parse().unwrap_or(0);
+        b > a && !overlaps_a_date(s, c.get(0).unwrap().start(), c.get(0).unwrap().end())
+    }) {
         return true;
     }
     BARE_EPISODE_RANGE_RE.captures_iter(s).any(|c| {
@@ -236,7 +250,22 @@ fn find_real_dash_episode(s: &str) -> Option<regex::Captures<'_>> {
     DASH_EPISODE_RE.captures_iter(s).find(|c| {
         let m = c.get(0).unwrap();
         !overlaps_a_date(s, m.start(), m.end())
+            && !preceded_by_volume_or_part(s, m.start())
+            && !E_EPISODE_RANGE_RE
+                .find_iter(s)
+                .any(|r| r.start() <= m.start() && m.end() <= r.end())
     })
+}
+
+/// True when the text right before a dash match ends in a volume or part
+/// marker word ("Vol - 1", "Part - 2" in "S05 Vol - 1 [ E01 - 04 ]"): that
+/// number is a volume/part number, never an episode number (ARR-20).
+fn preceded_by_volume_or_part(s: &str, start: usize) -> bool {
+    let before = s[..start].trim_end().to_lowercase();
+    before
+        .rsplit(|c: char| !c.is_ascii_alphabetic())
+        .next()
+        .is_some_and(|w| matches!(w, "vol" | "volume" | "part"))
 }
 
 /// Returns (season, episode, absolute_episode, title_span_end): the last

@@ -197,6 +197,43 @@ pub(crate) fn largest_video_file(dir: &Path) -> Result<PathBuf> {
         .with_context(|| format!("no video file found under {}", dir.display()))
 }
 
+/// Resolve the file for one target episode inside a downloaded pack
+/// directory by parsing each file's own name, never by size. Picking the
+/// largest file filed a multi-episode pack's biggest episode (E04) as E01
+/// live (ARR-20). When no file parses to the target season/episode the
+/// import is refused (the caller records an import error and the episode
+/// stays missing) rather than guessing. When several files parse to the
+/// target (duplicate releases of one episode), the largest match wins.
+fn locate_episode_video_file(dir: &Path, season: u32, episode: u32) -> Result<PathBuf> {
+    let mut best: Option<(PathBuf, u64)> = None;
+    for entry in walk_files(dir)? {
+        let ext = entry
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if !VIDEO_EXTS.contains(&ext.as_str()) {
+            continue;
+        }
+        let filename = entry.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let parsed = crate::parser::parse(filename);
+        if parsed.season == Some(season) && parsed.episode == Some(episode) {
+            let size = std::fs::metadata(&entry)?.len();
+            if best.as_ref().is_none_or(|(_, s)| size > *s) {
+                best = Some((entry, size));
+            }
+        }
+    }
+    best.map(|(p, _)| p).with_context(|| {
+        format!(
+            "no file under {} parses to S{:02}E{:02}; refusing to guess from the largest file",
+            dir.display(),
+            season,
+            episode
+        )
+    })
+}
+
 pub(crate) fn walk_files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir)? {
@@ -1897,7 +1934,16 @@ fn import_one(
     content_path: &Path,
     transcode_cfg: Option<&breadarr_shared::config::TranscodeConfig>,
 ) -> Result<ImportOutcome> {
-    let source_path = locate_video_file(content_path)?;
+    let source_path = match grab {
+        PendingGrab::Episode {
+            season_number,
+            episode_number,
+            ..
+        } if content_path.is_dir() => {
+            locate_episode_video_file(content_path, *season_number, *episode_number)?
+        }
+        _ => locate_video_file(content_path)?,
+    };
     let ext = source_path
         .extension()
         .and_then(|e| e.to_str())
@@ -5148,6 +5194,23 @@ mod tests {
 
         let found = locate_video_file(&dir).unwrap();
         assert_eq!(found.file_name().unwrap(), "episode.mkv");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn episode_locate_picks_the_named_episode_not_the_largest_file() {
+        // ARR-20: in a pack directory the largest file was E04, and the old
+        // largest-file fallback filed it as the grabbed E01.
+        let dir =
+            std::env::temp_dir().join(format!("breadarr-episode-locate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Stranger.Things.S05E01.1080p.mkv"), vec![0u8; 100]).unwrap();
+        std::fs::write(dir.join("Stranger.Things.S05E04.1080p.mkv"), vec![0u8; 10_000]).unwrap();
+
+        let found = locate_episode_video_file(&dir, 5, 1).unwrap();
+        assert_eq!(found.file_name().unwrap(), "Stranger.Things.S05E01.1080p.mkv");
+        assert!(locate_episode_video_file(&dir, 5, 2).is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
