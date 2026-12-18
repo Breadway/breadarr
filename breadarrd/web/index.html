@@ -395,7 +395,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:var(--space-sm);">
           <label class="chip" style="user-select:none;">
-            <input type="checkbox" id="toggle-rejected" checked onchange="renderCandidates()" style="accent-color:var(--accent);" />
+            <input type="checkbox" id="toggle-rejected" onchange="renderCandidates()" style="accent-color:var(--accent);" />
             <span>Show gate-rejected</span>
           </label>
           <button class="btn secondary" onclick="closeCandidates()">Esc</button>
@@ -1289,6 +1289,7 @@
     async function openCandidates(mediaId, episodeId) {
       state.candidatesTarget = { mediaId, episodeId };
       state.candidates = [];
+      document.getElementById('toggle-rejected').checked = false;
       // Human label, not internal ids: the detail view is already loaded
       // when this is opened from a row.
       let label = 'media ' + mediaId;
@@ -1321,11 +1322,17 @@
     }
     function renderCandidates() {
       const showRejected = document.getElementById('toggle-rejected').checked;
-      const list = state.candidates.filter(c => showRejected || !c.rejected_reason);
-      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${list.map((c, idx) => {
+      const rejectedCount = state.candidates.filter(c => c.rejected_reason).length;
+      const entries = state.candidates
+        .map((c, idx) => [idx, c])
+        .filter(([, c]) => showRejected || !c.rejected_reason);
+      const rows = entries.map(([idx, c]) => {
         const verdict = c.rejected_reason
           ? `<span class="pill-badge pill-err">REJECTED: ${escHtml(c.rejected_reason)}</span>`
           : `<span class="pill-badge ${c.score >= 8 ? 'pill-ok' : 'pill-warn'}">score ${Number(c.score || 0).toFixed(1)}</span>`;
+        const action = c.rejected_reason
+          ? `<button class="btn destructive-action secondary" onclick="grabCandidate(${idx})">Grab anyway</button>`
+          : `<button class="btn suggested-action secondary" onclick="grabCandidate(${idx})">Grab</button>`;
         return `
           <div class="list-row">
             <div style="min-width:0;">
@@ -1340,19 +1347,38 @@
             </div>
             <div style="display:flex; align-items:center; gap:var(--space-sm); flex-shrink:0;">
               ${verdict}
-              <button class="btn ${c.rejected_reason ? '' : 'suggested-action'} secondary" onclick="grabCandidate(${idx})">Grab</button>
+              ${action}
             </div>
           </div>`;
-      }).join('') || '<div class="list-row"><span class="dim">No candidates.</span></div>'}</div>`;
+      }).join('');
+      const emptyText = (!entries.length && rejectedCount && !showRejected)
+        ? `No accepted candidates. ${rejectedCount} gate rejected candidate(s) hidden: enable Show gate-rejected to review an override.`
+        : 'No candidates.';
+      document.getElementById('candidates-body').innerHTML = `<div class="boxed-list">${rows || `<div class="list-row"><span class="dim">${emptyText}</span></div>`}</div>`;
     }
     async function grabCandidate(idx) {
       const c = state.candidates[idx];
       const t = state.candidatesTarget;
       if (!c || !t) return;
+      if (c.rejected_reason) {
+        const confirmed = confirm(
+          'Grab anyway and override the gate?\n\n' +
+          'Gate rejection: ' + c.rejected_reason + '\n' +
+          'Release: ' + c.raw_title + '\n\n' +
+          'This grabs a release the automatic pipeline rejected. The override and its reason are recorded in the event history.'
+        );
+        if (!confirmed) return;
+      }
       try {
         await api((t.episodeId ? '/episode/' + t.episodeId : '/media/' + t.mediaId) + '/candidates', {
           method: 'POST',
-          body: { raw_title: c.raw_title, link: c.link, guid: c.guid, source_id: c.source_id }
+          body: {
+            raw_title: c.raw_title, link: c.link, guid: c.guid, source_id: c.source_id,
+            override_gate: !!c.rejected_reason,
+            rejected_reason: c.rejected_reason || null,
+            seeders: c.seeders == null ? null : c.seeders,
+            size_bytes: c.size_bytes == null ? null : c.size_bytes
+          }
         });
         setStatus('grabbed: ' + c.raw_title);
         closeCandidates();
@@ -1363,9 +1389,10 @@
     // ---------------------------------------------------------------------
     // Add Media
     // ---------------------------------------------------------------------
+    let addSearchTimer = null;
+    let addSearchSeq = 0;
     function renderAdd() {
-      const q = state.addQuery.trim().toLowerCase();
-      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
+      const results = state.addResults;
       const rows = results.map((r, idx) => {
         const root = state.roots ? (r.kind === 'series' ? state.roots.series : state.roots.movies) : '';
         const poster = r.poster_url
@@ -1388,7 +1415,7 @@
       }).join('');
       const resultsBlock = results.length
         ? `<div class="boxed-list">${rows}</div>`
-        : `<div class="card"><span class="dim">${state.addResults.length ? 'No results match the filter.' : 'Search TVDB and TMDB to add shows or movies.'}</span></div>`;
+        : `<div class="card"><span class="dim">Search TVDB and TMDB to add shows or movies.</span></div>`;
 
       return `
         <div class="view-stack">
@@ -1396,10 +1423,10 @@
             <div style="display:flex; gap:var(--space-sm); flex-wrap:wrap;">
               <input id="add-search-input" class="input" style="flex:1; min-width:240px;" placeholder="Search movies (TMDB) and TV series (TVDB) together..."
                 value="${escHtml(state.addQuery)}"
-                oninput="state.addQuery=this.value; render(); focusInput('add-search-input');"
-                onkeydown="if(event.key==='Enter') runAddSearch()" />
-              <button class="btn" onclick="runAddSearch()">Search</button>
-              <button class="btn" onclick="state.addQuery=''; state.addResults=[]; state.addError=''; render();">Clear</button>
+                oninput="onAddSearchInput(this.value)"
+                onkeydown="if(event.key==='Enter') submitAddSearch()" />
+              <button class="btn" onclick="submitAddSearch()">Search</button>
+              <button class="btn" onclick="clearAddSearch()">Clear</button>
             </div>
             <div class="dim" style="margin-top:var(--space-sm);">
               Queries both catalog providers at once. Added items land in their own
@@ -1414,9 +1441,42 @@
           ${resultsBlock}
         </div>`;
     }
+    function onAddSearchInput(value) {
+      state.addQuery = value;
+      clearTimeout(addSearchTimer);
+      addSearchSeq += 1;
+      if (!value.trim()) {
+        state.addResults = [];
+        state.addError = '';
+        render();
+        focusInput('add-search-input');
+        return;
+      }
+      addSearchTimer = setTimeout(runAddSearch, 450);
+    }
+    function submitAddSearch() {
+      clearTimeout(addSearchTimer);
+      runAddSearch();
+    }
+    function clearAddSearch() {
+      clearTimeout(addSearchTimer);
+      addSearchSeq += 1;
+      state.addQuery = '';
+      state.addResults = [];
+      state.addError = '';
+      render();
+      focusInput('add-search-input');
+    }
     async function runAddSearch() {
+      const seq = ++addSearchSeq;
       const q = state.addQuery.trim();
-      if (!q) return;
+      if (!q) {
+        state.addResults = [];
+        state.addError = '';
+        render();
+        focusInput('add-search-input');
+        return;
+      }
       state.addError = '';
       setStatus('searching TVDB and TMDB...');
       try {
@@ -1424,6 +1484,7 @@
           api('/search?q=' + encodeURIComponent(q) + '&kind=series'),
           api('/search?q=' + encodeURIComponent(q) + '&kind=movie')
         ]);
+        if (seq !== addSearchSeq) return;
         state.addResults = [
           ...series.map(r => Object.assign({ kind: 'series' }, r)),
           ...movies.map(r => Object.assign({ kind: 'movie' }, r))
@@ -1432,17 +1493,17 @@
         render();
         focusInput('add-search-input');
       } catch (e) {
+        if (seq !== addSearchSeq) return;
         // Keep the failure on screen: a footer message alone made this
         // look like the search was still running.
         state.addError = 'Catalog search failed: ' + e.message;
         setStatus(e.message);
         render();
+        focusInput('add-search-input');
       }
     }
     async function addCatalog(idx) {
-      const q = state.addQuery.trim().toLowerCase();
-      const results = q ? state.addResults.filter(r => r.title.toLowerCase().includes(q)) : state.addResults;
-      const r = results[idx];
+      const r = state.addResults[idx];
       if (!r || !state.roots) return;
       const root = r.kind === 'series' ? state.roots.series : state.roots.movies;
       const folder = root.replace(/\/+$/, '') + '/' + r.title.replace(/[\/\\:*?"<>|]/g, '_') + (r.year ? ' (' + r.year + ')' : '');
@@ -1453,6 +1514,8 @@
           await api('/media/movie', { method: 'POST', body: { tmdb_id: String(r.external_id), title: r.title, year: r.year, root_folder: folder } });
         }
         setStatus('added ' + r.title);
+        clearTimeout(addSearchTimer);
+        addSearchSeq += 1;
         state.addQuery = '';
         state.addResults = [];
         render();

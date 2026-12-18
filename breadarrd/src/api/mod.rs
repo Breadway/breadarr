@@ -125,6 +125,10 @@ pub enum BackgroundRequest {
         raw_title: String,
         link: String,
         guid: String,
+        override_gate: bool,
+        rejected_reason: Option<String>,
+        seeders: Option<u32>,
+        size_bytes: Option<u64>,
         reply: tokio::sync::oneshot::Sender<anyhow::Result<()>>,
     },
 }
@@ -406,6 +410,7 @@ pub fn router(state: AppState) -> Router {
     let user_api = Router::new()
         .route("/portal/auth/me", get(routes::portal::me))
         .route("/portal/search", get(routes::portal::search_catalog))
+        .route("/portal/seasons", get(routes::portal::seasons))
         .route(
             "/requests",
             get(routes::requests::list).post(routes::requests::create),

@@ -570,17 +570,53 @@ fn record_grab(
     torrent_hash: Option<&str>,
     status: &str,
 ) -> Result<()> {
+    record_grab_inner(
+        conn,
+        media_item_id,
+        episode_id,
+        season_number,
+        source_id,
+        raw_title,
+        guid,
+        score,
+        size_bytes,
+        category,
+        torrent_hash,
+        status,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_grab_inner(
+    conn: &Connection,
+    media_item_id: i64,
+    episode_id: Option<i64>,
+    season_number: Option<u32>,
+    source_id: i64,
+    raw_title: &str,
+    guid: &str,
+    score: f32,
+    size_bytes: Option<u64>,
+    category: &str,
+    torrent_hash: Option<&str>,
+    status: &str,
+    gate_override: Option<&str>,
+) -> Result<()> {
     conn.execute(
         "INSERT INTO release (media_item_id, episode_id, season_number, raw_title, source_id, guid, score, torrent_hash, status, grabbed_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'))",
         params![media_item_id, episode_id, season_number, raw_title, source_id, guid, score, torrent_hash, status],
     )?;
+    let override_note = gate_override
+        .map(|reason| format!(" gate_override={reason}"))
+        .unwrap_or_default();
     crate::db::record_event(
         conn,
         media_item_id,
         episode_id,
         status,
-        &format!("score={score:.1} title={raw_title:?}"),
+        &format!("score={score:.1} title={raw_title:?}{override_note}"),
     )?;
     // Permanent audit trail, independent of whatever later happens to the
     // `release` row above (status changes, or the row/its media_item being
@@ -2396,14 +2432,63 @@ fn grab_target_in_flight(
     Ok(false)
 }
 
+/// Gate verdict for a manually picked candidate. The picker echoes the
+/// fetch time verdict, which stays authoritative for batch dependent
+/// reasons (a better resolution existing in the original batch cannot be
+/// reproduced from a single grab). When no echo is present the gate is
+/// reevaluated from the candidate fields carried with the grab request.
+#[allow(clippy::too_many_arguments)]
+fn manual_grab_rejection(
+    parsed: &parser::ParsedRelease,
+    profile: &QualityProfile,
+    seeders: Option<u32>,
+    size_bytes: Option<u64>,
+    has_english_audio: bool,
+    is_anime: bool,
+    is_season_pack: bool,
+    echoed_rejected_reason: Option<&str>,
+) -> Option<String> {
+    if let Some(reason) = echoed_rejected_reason.map(str::trim).filter(|r| !r.is_empty()) {
+        return Some(reason.to_string());
+    }
+    let gate_ctx = GateContext {
+        seeders,
+        size_bytes,
+        runtime_minutes: None,
+        has_english_audio,
+        is_anime,
+        better_resolution_available: false,
+        is_season_pack,
+    };
+    match scoring::evaluate_gates(parsed, &gate_ctx, profile) {
+        GateResult::Accept => None,
+        GateResult::Reject(reason) => Some(format!("{reason:?}")),
+    }
+}
+
+/// A gate rejected manual grab proceeds only with an explicit override.
+/// Accepted candidates never need the flag.
+fn ensure_manual_grab_allowed(rejected_reason: Option<&str>, override_gate: bool) -> Result<()> {
+    if let Some(reason) = rejected_reason {
+        if !override_gate {
+            anyhow::bail!(
+                "gate rejected this release ({reason}); explicit override is required"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Grabs a specific candidate a human picked from `fetch_candidates`'
 /// output, bypassing the score-vs-existing-best `should_grab` comparison
-/// entirely: a manual pick is an explicit override, not a competing
-/// automatic decision. Whether the chosen release is a season pack is
-/// re-derived from its own title rather than trusted from the candidate
-/// list (the two must agree by construction, but re-deriving here means
-/// this function's correctness doesn't depend on a caller passing the
-/// right flag back).
+/// entirely: a manual pick of an accepted candidate is an explicit human
+/// choice, not a competing automatic decision. A gate rejected candidate
+/// additionally requires `override_gate`, and that override is recorded
+/// in the grabbed event detail. Whether the chosen release is a season
+/// pack is re-derived from its own title rather than trusted from the
+/// candidate list (the two must agree by construction, but re-deriving
+/// here means this function's correctness doesn't depend on a caller
+/// passing the right flag back).
 #[allow(clippy::too_many_arguments)]
 pub async fn grab_candidate(
     conn: &Connection,
@@ -2415,6 +2500,10 @@ pub async fn grab_candidate(
     raw_title: &str,
     link: &str,
     guid: &str,
+    override_gate: bool,
+    rejected_reason: Option<&str>,
+    seeders: Option<u32>,
+    size_bytes: Option<u64>,
 ) -> Result<()> {
     reject_unresolved_manual_grab_link(link)?;
     let parsed = parser::parse(raw_title);
@@ -2430,6 +2519,21 @@ pub async fn grab_candidate(
     } else {
         None
     };
+    let anime = match media_item.tvdb_id {
+        Some(id) => is_anime(conn, id)?,
+        None => false,
+    };
+    let rejection = manual_grab_rejection(
+        &parsed,
+        &profile,
+        seeders,
+        size_bytes,
+        infer_has_english_audio(raw_title),
+        anime,
+        looks_like_season_pack(&parsed),
+        rejected_reason,
+    );
+    ensure_manual_grab_allowed(rejection.as_deref(), override_gate)?;
     // Rebind to the episode the title actually names. Picking E06 while
     // E05 is selected still grabs E06: the TUI selection is last-resort
     // only (movies / unparsable titles).
@@ -2456,7 +2560,12 @@ pub async fn grab_candidate(
     } else {
         "failed"
     };
-    record_grab(
+    let gate_override = if override_gate {
+        rejection.as_deref()
+    } else {
+        None
+    };
+    record_grab_inner(
         conn,
         media_item_id,
         final_episode_id,
@@ -2469,6 +2578,7 @@ pub async fn grab_candidate(
         qbit_category,
         torrent_hash.as_deref(),
         status,
+        gate_override,
     )?;
     Ok(())
 }
@@ -3427,6 +3537,86 @@ mod tests {
             .unwrap();
         assert_eq!(hash, None);
         assert_eq!(status, "failed");
+    }
+
+    #[test]
+    fn manual_grab_rejection_honours_the_fetch_verdict_echo() {
+        let parsed = parser::parse("Some Show S01E01 1080p WEB-DL H264");
+        let reason = manual_grab_rejection(
+            &parsed,
+            &QualityProfile::default_tv(),
+            Some(50),
+            None,
+            true,
+            false,
+            false,
+            Some("LowResolutionAlternativeExists"),
+        );
+        assert_eq!(reason.as_deref(), Some("LowResolutionAlternativeExists"));
+        assert!(ensure_manual_grab_allowed(reason.as_deref(), false).is_err());
+        assert!(ensure_manual_grab_allowed(reason.as_deref(), true).is_ok());
+    }
+
+    #[test]
+    fn manual_grab_rejection_reevaluates_when_no_echo_is_present() {
+        let parsed = parser::parse("Some Show S01E01 1080p WEB-DL H264");
+        let rejected = manual_grab_rejection(
+            &parsed,
+            &QualityProfile::default_tv(),
+            Some(1),
+            None,
+            true,
+            false,
+            false,
+            None,
+        );
+        assert_eq!(rejected.as_deref(), Some("BelowMinSeeders"));
+        let accepted = manual_grab_rejection(
+            &parsed,
+            &QualityProfile::default_tv(),
+            Some(50),
+            None,
+            true,
+            false,
+            false,
+            None,
+        );
+        assert_eq!(accepted, None);
+        assert!(ensure_manual_grab_allowed(accepted.as_deref(), false).is_ok());
+    }
+
+    #[test]
+    fn record_grab_inner_stamps_a_gate_override_in_the_event_detail() {
+        let conn = seeded_conn();
+        conn.execute(
+            "INSERT INTO source (id, name, kind, base_url) VALUES (1, 'tpb', 'scrape', 'https://example.invalid')",
+            [],
+        )
+        .unwrap();
+        record_grab_inner(
+            &conn,
+            1,
+            Some(1),
+            None,
+            1,
+            "Some.Show.S01E01.1080p",
+            "guid-override",
+            8.5,
+            None,
+            "breadarr",
+            Some("deadbeef"),
+            "grabbed",
+            Some("BelowMinSeeders"),
+        )
+        .unwrap();
+        let detail: String = conn
+            .query_row(
+                "SELECT detail FROM event_history ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(detail.contains("gate_override=BelowMinSeeders"), "{detail}");
     }
 
     fn insert_pending_review(conn: &Connection, raw_title: &str) -> i64 {

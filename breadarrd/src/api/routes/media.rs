@@ -546,6 +546,10 @@ async fn grab_candidate_via_background(
         raw_title: req.raw_title,
         link: req.link,
         guid: req.guid,
+        override_gate: req.override_gate,
+        rejected_reason: req.rejected_reason,
+        seeders: req.seeders,
+        size_bytes: req.size_bytes,
         reply: reply_tx,
     })
     .await
