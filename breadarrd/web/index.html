@@ -5,53 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0c0c0c" />
   <title>breadarr admin</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Varela+Round&display=swap" rel="stylesheet" />
   <style>
-    /* Bread Design System: fixed BOS dark base (#0c0c0c/#1a1a1a/#e8e8e8)
-       with wallpaper-derived accents and computed ink tokens. */
-    :root {
-      color-scheme: dark;
-      --bg: #0c0c0c; --fg: #e8e8e8; --surface: #1a1a1a; --overlay: #d8d8d8;
-      --red: #b98749; --green: #cd9450; --yellow: #e3a85c;
-      --blue: #eab672; --pink: #f6c477; --teal: #eabe82;
-      --accent: var(--blue);
-      --on-bg: #f5f5f5; --on-surface: #f5f5f5; --on-accent: #11111b;
-      --status-ok: #63b780; --status-warn: #e3bd55;
-      --status-err: #e01b24; --status-err-hover: #c01c28;
-      --tag-tv: #6f9fe2; --tag-movie: #c48fe8;
-      --surface-elevated: #222222; --surface-sunk: #121212;
-      --border: rgba(216, 216, 216, 0.11);
-      --border-strong: rgba(216, 216, 216, 0.20);
-      --muted: rgba(232, 232, 232, 0.62);
-      --faint: rgba(232, 232, 232, 0.38);
-      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
-      --font-family: 'Varela Round', system-ui, -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      --font-size-base: 14px; --font-size-secondary: 12px;
-      --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 20px;
-      --radius-primary: 8px; --radius-secondary: 6px;
-      --radius-tertiary: 4px; --radius-pill: 999px;
-    }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0; height: 100%;
-      background-color: var(--bg); color: var(--on-bg);
-      font-family: var(--font-family); font-size: var(--font-size-base);
-      line-height: 1.45; -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-    button, .btn, .chip, .nav-item, .portal-tab {
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-    }
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(245,245,245,0.22); border-radius: var(--radius-pill); }
-    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
-    .mono { font-family: var(--font-mono); }
-    .dim { color: var(--muted); font-size: var(--font-size-secondary); }
+    /*__BREADARR_SHARED_CSS__*/
+    /* Admin shell layout below; shared tokens and components come
+       from web/shared.css (spliced in by the daemon). */
 
     .app-shell {
       display: grid; grid-template-columns: 236px 1fr;
@@ -104,13 +61,6 @@
       border-radius: var(--radius-primary); padding: var(--space-sm) var(--space-md);
       display: flex; flex-direction: column; gap: var(--space-xs);
     }
-    .theme-swatches { display: flex; gap: 6px; margin-top: 4px; }
-    .theme-swatch {
-      width: 22px; height: 22px; border-radius: var(--radius-pill);
-      border: 2px solid transparent; cursor: pointer; transition: transform 0.12s ease;
-    }
-    .theme-swatch:hover { transform: scale(1.1); }
-    .theme-swatch.active { border-color: var(--fg); }
 
     .topbar {
       grid-area: topbar; background-color: var(--bg);
@@ -122,65 +72,13 @@
     .page-title { font-size: 19px; font-weight: 700; margin: 0; }
     .topbar-right { display: flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
 
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      background-color: var(--surface); color: var(--on-surface);
-      border: 1px solid var(--border); border-radius: var(--radius-primary);
-      padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
-      cursor: pointer; white-space: nowrap; text-decoration: none;
-    }
-    .btn:hover { background-color: rgba(245,245,245,0.12); }
-    .btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
-    .btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
-    .btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
-    .btn.destructive-action { background-color: var(--status-err); color: #fff; border-color: transparent; font-weight: 700; }
-    .btn.destructive-action:hover { background-color: var(--status-err-hover); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .input {
-      background-color: var(--surface); color: var(--on-surface);
-      border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
-      padding: var(--space-sm) var(--space-md); font-size: var(--font-size-base);
-      outline: none;
-    }
-    .input:focus { border-color: var(--accent); }
-    .input::placeholder { color: var(--faint); }
 
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      border-radius: var(--radius-pill); padding: var(--space-xs) var(--space-md);
-      font-size: var(--font-size-secondary); background-color: var(--surface);
-      color: var(--on-surface); border: 1px solid var(--border); cursor: pointer;
-    }
-    .chip:hover { background-color: rgba(245,245,245,0.1); }
-    .chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
 
-    .pill-badge {
-      display: inline-flex; align-items: center; gap: 5px;
-      border-radius: var(--radius-pill); padding: 2px 10px;
-      font-size: var(--font-size-secondary); font-weight: 700; white-space: nowrap;
-    }
-    .pill-ok { background: color-mix(in srgb, var(--status-ok) 16%, transparent); color: var(--status-ok); }
-    .pill-warn { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
-    .pill-err { background: color-mix(in srgb, var(--status-err) 20%, transparent); color: #ff6b72; }
-    .pill-muted { background: rgba(232,232,232,0.08); color: var(--muted); }
-    .pill-tv { background: color-mix(in srgb, var(--tag-tv) 18%, transparent); color: var(--tag-tv); }
-    .pill-movie { background: color-mix(in srgb, var(--tag-movie) 18%, transparent); color: var(--tag-movie); }
-    .pill-accent { background: var(--accent-soft); color: var(--accent); }
 
     .main { grid-area: main; overflow-y: auto; padding: var(--space-xl); }
     .view-stack { display: flex; flex-direction: column; gap: var(--space-lg); max-width: 1320px; margin: 0 auto; }
 
-    .card {
-      background-color: var(--surface); color: var(--on-surface);
-      border-radius: var(--radius-primary); padding: var(--space-lg);
-      border: 1px solid var(--border);
-    }
-    .card-header {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: var(--space-md); margin-bottom: var(--space-md); flex-wrap: wrap;
-    }
-    .card-title { font-size: 15px; font-weight: 700; margin: 0; }
 
     .boxed-list {
       background-color: var(--surface); border-radius: var(--radius-primary);
@@ -198,14 +96,6 @@
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
     .toolbar-group { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-md); }
-    .stat-card {
-      background-color: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius-primary); padding: var(--space-md) var(--space-lg);
-      display: flex; flex-direction: column; gap: var(--space-xs);
-    }
-    .stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
-    .stat-value { font-size: 22px; font-weight: 700; }
 
     kbd {
       font-family: var(--font-mono); font-size: 11px; padding: 2px 6px;
@@ -235,16 +125,10 @@
     .switch-knob { width: 18px; height: 18px; border-radius: var(--radius-pill); background-color: var(--on-surface); transition: transform 0.15s ease; }
     .switch.checked .switch-knob { transform: translateX(16px); background-color: var(--on-accent); }
 
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
-      display: none; align-items: center; justify-content: center;
-      padding: var(--space-xl); z-index: 100;
-    }
     /* Hidden on desktop; shown by the <=900px rules so phone users can still
        reach the theme switcher and the API-token dialog (the sidebar footer
        is hidden there). */
     .mobile-only { display: none; }
-    .modal-backdrop.open { display: flex; }
     .modal {
       background: var(--surface); color: var(--on-surface);
       border: 1px solid var(--border-strong); border-radius: var(--radius-primary);
@@ -252,11 +136,6 @@
       overflow: hidden; box-shadow: 0 20px 56px rgba(0,0,0,0.65);
     }
     .modal.sm { width: min(540px, 100%); }
-    .modal-header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
-    }
-    .modal-body { padding: var(--space-lg); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); }
 
     .statusbar {
       grid-area: statusbar; background: var(--surface);
@@ -327,9 +206,6 @@
       }
       .nav-list { display: contents; }
       #cycle-pill { display: none; }
-      .btn { min-height: 40px; }
-      .btn.secondary { min-height: 34px; }
-      .chip { min-height: 34px; }
       .nav-item { min-height: 38px; }
       .toolbar { align-items: stretch; }
       .toolbar-group { width: 100%; }
@@ -344,18 +220,8 @@
       .list-row > div { max-width: 100%; }
       .list-row .mono { overflow-wrap: anywhere; }
       .season-header { flex-wrap: wrap; gap: var(--space-sm); }
-      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
       .card { padding: var(--space-md); }
-      .modal-backdrop { padding: 0; align-items: flex-end; }
-      .modal, .modal.sm {
-        width: 100%;
-        max-height: 92vh;
-        border-radius: var(--radius-primary) var(--radius-primary) 0 0;
-      }
-      .modal-body { padding: var(--space-md); }
       .stacked-bar { height: 10px; }
-      /* 16px stops iOS Safari from zooming the page on focus. */
-      .input { font-size: 16px; }
     }
   </style>
 </head>
@@ -554,34 +420,8 @@
 
   <script>
     'use strict';
+    /*__BREADARR_SHARED_JS__*/
 
-    const PALETTES = {
-      bread: { label: 'bread', accent: '#eab672' },
-      tokyo: { label: 'tokyo', accent: '#7aa2f7' },
-      teal: { label: 'bos-teal', accent: '#2fa3a8' },
-      sage: { label: 'sage', accent: '#8ec07c' }
-    };
-    let currentPalette = localStorage.getItem('breadarr_palette') || 'bread';
-
-    function hexLuminance(hex) {
-      const h = hex.replace('#', '');
-      const lin = (i) => {
-        const c = parseInt(h.slice(i, i + 2), 16) / 255;
-        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-      };
-      return 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
-    }
-
-    function applyPalette(key) {
-      const p = PALETTES[key] || PALETTES.bread;
-      currentPalette = key in PALETTES ? key : 'bread';
-      localStorage.setItem('breadarr_palette', currentPalette);
-      const onAcc = hexLuminance(p.accent) > 0.179 ? '#11111b' : '#f5f5f5';
-      document.documentElement.style.setProperty('--accent', p.accent);
-      document.documentElement.style.setProperty('--on-accent', onAcc);
-      document.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b.dataset.palette === currentPalette));
-      document.getElementById('theme-name-label').textContent = p.label;
-    }
     applyPalette(currentPalette);
     document.querySelectorAll('.theme-swatch').forEach(b => b.addEventListener('click', () => applyPalette(b.dataset.palette)));
 
@@ -592,37 +432,6 @@
       setStatus('bread-theme: ' + PALETTES[next].label);
     }
 
-    function escHtml(s) {
-      return String(s == null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    function fmtBytes(n) {
-      if (n == null || !isFinite(n)) return '?';
-      if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
-      if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
-      if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
-      if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
-      return n + ' B';
-    }
-    function fmtSpeed(bps) {
-      if (!bps) return '0 B/s';
-      if (bps >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
-      if (bps >= 1024) return (bps / 1024).toFixed(0) + ' KB/s';
-      return bps + ' B/s';
-    }
-    function fmtEta(secs) {
-      if (secs == null) return '?';
-      if (secs >= 3600) return Math.floor(secs / 3600) + 'h ' + Math.floor((secs % 3600) / 60) + 'm';
-      if (secs >= 60) return Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's';
-      return secs + 's';
-    }
-    function fmtDate(s) {
-      if (!s) return '';
-      // Rust timestamps carry nanoseconds: drop the fraction for display.
-      return String(s).replace('T', ' ').replace(/\.\d+/, '').replace('Z', ' UTC');
-    }
 
     /// Turn a `#[derive(Debug)]` stats string like
     /// `ImportStats { imported: 0, remuxed: 1, skipped_incomplete: 2 }`

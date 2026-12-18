@@ -1,0 +1,198 @@
+/* Shared breadarr design system: one copy serves the admin console and
+   the request portal. The daemon splices this file into both pages at
+   serve time (see api/routes/web.rs), so each page still arrives as a
+   single self-contained document with no asset pipeline.
+   Page specific rules live in each page after the shared placeholder
+   and win on equal specificity. */
+
+/* Bundled fonts (Fontsource woff2 subsets, SIL OFL 1.1: see
+   web/fonts/OFL-VarelaRound.txt and web/fonts/OFL-JetBrainsMono.txt).
+   Serving them from this daemon removes the Google Fonts CDN dependency
+   and the CSP exceptions it needed. System stacks remain as deliberate
+   fallbacks for glyphs outside the latin subsets. */
+@font-face {
+  font-family: 'Varela Round';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/web/fonts/varela-round-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Varela Round';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/web/fonts/varela-round-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(/web/fonts/jetbrains-mono-latin.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(/web/fonts/jetbrains-mono-latin-ext.woff2) format('woff2-variations');
+  unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* Bread tokens: fixed BOS dark base (#0c0c0c/#1a1a1a/#e8e8e8) with
+   wallpaper derived accents and computed ink tokens. --jellyfin-purple
+   only paints portal badges but is defined once here. */
+:root {
+  color-scheme: dark;
+  --bg: #0c0c0c; --fg: #e8e8e8; --surface: #1a1a1a; --overlay: #d8d8d8;
+  --red: #b98749; --green: #cd9450; --yellow: #e3a85c;
+  --blue: #eab672; --pink: #f6c477; --teal: #eabe82;
+  --accent: var(--blue);
+  --on-bg: #f5f5f5; --on-surface: #f5f5f5; --on-accent: #11111b;
+  --status-ok: #63b780; --status-warn: #e3bd55;
+  --status-err: #e01b24; --status-err-hover: #c01c28;
+  --tag-tv: #6f9fe2; --tag-movie: #c48fe8;
+  --jellyfin-purple: #aa5cc3;
+  --surface-elevated: #222222; --surface-sunk: #121212;
+  --border: rgba(216, 216, 216, 0.11);
+  --border-strong: rgba(216, 216, 216, 0.20);
+  --muted: rgba(232, 232, 232, 0.62);
+  --faint: rgba(232, 232, 232, 0.38);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --font-family: 'Varela Round', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-base: 14px; --font-size-secondary: 12px;
+  --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 20px;
+  --radius-primary: 8px; --radius-secondary: 6px;
+  --radius-tertiary: 4px; --radius-pill: 999px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%; min-height: 100%;
+  background-color: var(--bg); color: var(--on-bg);
+  font-family: var(--font-family); font-size: var(--font-size-base);
+  line-height: 1.45; -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button, .btn, .chip, .nav-item, .portal-tab {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(245,245,245,0.22); border-radius: var(--radius-pill); }
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+.mono { font-family: var(--font-mono); }
+.dim { color: var(--muted); font-size: var(--font-size-secondary); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background-color: var(--surface); color: var(--on-surface);
+  border: 1px solid var(--border); border-radius: var(--radius-primary);
+  padding: var(--space-sm) var(--space-lg); font-size: var(--font-size-base);
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+  transition: background-color 0.12s ease, filter 0.12s ease;
+}
+.btn:hover { background-color: rgba(245,245,245,0.12); }
+.btn.secondary { padding: var(--space-xs) var(--space-sm); font-size: var(--font-size-secondary); }
+.btn.suggested-action { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.btn.suggested-action:hover { filter: brightness(0.92); background-color: var(--accent); }
+.btn.destructive-action { background-color: var(--status-err); color: #fff; border-color: transparent; font-weight: 700; }
+.btn.destructive-action:hover { background-color: var(--status-err-hover); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.input {
+  background-color: var(--surface); color: var(--on-surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-secondary);
+  padding: var(--space-sm) var(--space-md); font-size: var(--font-size-base);
+  outline: none; transition: border-color 0.12s ease;
+}
+.input:focus { border-color: var(--accent); }
+.input::placeholder { color: var(--faint); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: var(--radius-pill); padding: var(--space-xs) var(--space-md);
+  font-size: var(--font-size-secondary); background-color: var(--surface);
+  color: var(--on-surface); border: 1px solid var(--border); cursor: pointer;
+}
+.chip:hover { background-color: rgba(245,245,245,0.10); }
+.chip.active { background-color: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+
+.pill-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  border-radius: var(--radius-pill); padding: 2px 10px;
+  font-size: var(--font-size-secondary); font-weight: 700; white-space: nowrap;
+}
+.pill-ok { background: color-mix(in srgb, var(--status-ok) 16%, transparent); color: var(--status-ok); }
+.pill-warn { background: color-mix(in srgb, var(--status-warn) 18%, transparent); color: var(--status-warn); }
+.pill-err { background: color-mix(in srgb, var(--status-err) 20%, transparent); color: #ff6b72; }
+.pill-muted { background: rgba(232,232,232,0.08); color: var(--muted); }
+.pill-tv { background: color-mix(in srgb, var(--tag-tv) 18%, transparent); color: var(--tag-tv); }
+.pill-movie { background: color-mix(in srgb, var(--tag-movie) 18%, transparent); color: var(--tag-movie); }
+.pill-accent { background: var(--accent-soft); color: var(--accent); }
+.pill-jellyfin { background: color-mix(in srgb, var(--jellyfin-purple) 20%, transparent); color: #d59be8; }
+
+.card {
+  background-color: var(--surface); color: var(--on-surface);
+  border-radius: var(--radius-primary); padding: var(--space-lg);
+  border: 1px solid var(--border);
+}
+.card-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-md); margin-bottom: var(--space-md); flex-wrap: wrap;
+}
+.card-title { font-size: 15px; font-weight: 700; margin: 0; }
+
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-md); }
+.stat-card {
+  background-color: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-primary); padding: var(--space-md) var(--space-lg);
+  display: flex; flex-direction: column; gap: var(--space-xs);
+}
+.stat-label { font-size: var(--font-size-secondary); color: var(--muted); }
+.stat-value { font-size: 22px; font-weight: 700; }
+
+.theme-swatches { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
+.theme-swatch {
+  width: 22px; height: 22px; border-radius: var(--radius-pill);
+  border: 2px solid transparent; cursor: pointer; transition: transform 0.12s ease;
+  padding: 0;
+}
+.theme-swatch:hover { transform: scale(1.1); }
+.theme-swatch.active { border-color: var(--fg); }
+
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+  display: none; align-items: center; justify-content: center;
+  padding: var(--space-xl); z-index: 100;
+}
+.modal-backdrop.open { display: flex; }
+.modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--border);
+}
+.modal-body { padding: var(--space-lg); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-md); }
+
+/* Phone rules both pages share: bigger touch targets, bottom sheet
+   modals, and 16px inputs so iOS Safari does not zoom on focus. Each
+   page keeps its own layout rules in its media blocks after this. */
+@media (max-width: 640px) {
+  .btn { min-height: 40px; }
+  .btn.secondary { min-height: 34px; }
+  .chip { min-height: 34px; }
+  .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .modal-backdrop { padding: 0; align-items: flex-end; }
+  .modal, .modal.sm {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: var(--radius-primary) var(--radius-primary) 0 0;
+  }
+  .modal-body { padding: var(--space-md); }
+  .input { font-size: 16px; }
+}
