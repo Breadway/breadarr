@@ -26,9 +26,8 @@ Do not add a bos-settings panel, a breadway.dev website entry, or an ISO
 bake. Those are out of scope for this product.
 
 ## Remotes
-- `origin`: Forgejo (`git.breadway.dev`) only. Unlike most sibling
-  bread-ecosystem repos, this one has no GitHub mirror; don't assume a
-  `github` remote exists. Push `origin` only.
+- `origin`: GitHub (`https://github.com/Breadway/breadarr.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 
