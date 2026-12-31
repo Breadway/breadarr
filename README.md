@@ -128,3 +128,6 @@ A general indexer-plugin system (Prowlarr-style) remains an explicit, considered
 ## License
 
 MIT: see `LICENSE`.
+
+Third-party components and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).
