@@ -3,3 +3,4 @@
 # importer tests run them.
 ffmpeg
 mkvtoolnix-cli
+cargo-about
